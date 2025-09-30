@@ -1,0 +1,18 @@
+[
+  {
+    "type": "Restaurant",
+    "name": "Panduka Wijesundara",
+    "email": "psachethana@gmail.com",
+    "phone": "071234567",
+    "people": 2,
+    "restaurant": "White House Restaurant",
+    "location": "Kandy",
+    "date": "2025-09-30",
+    "time": "19:00:00",
+    "requests": "",
+    "estimated_cost": "2270",
+    "id": "84873082",
+    "timestamp": "2025-09-30T23:23:48.289163",
+    "status": "Confirmed"
+  }
+]

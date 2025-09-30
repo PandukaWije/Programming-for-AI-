@@ -22,6 +22,74 @@ except ImportError:
     # If import fails, we'll use the simplified version below
     pass
 
+# Simplified reservation system for basic functionality
+import json
+import os
+from uuid import uuid4
+
+class SimpleReservationManager:
+    """Simplified reservation manager with basic file handling"""
+    
+    def __init__(self):
+        self.reservations_file = "reservations.json"
+        self._ensure_file_exists()
+    
+    def _ensure_file_exists(self):
+        """Create reservations file if it doesn't exist"""
+        if not os.path.exists(self.reservations_file):
+            with open(self.reservations_file, 'w') as f:
+                json.dump([], f)
+    
+    def make_reservation(self, reservation_data):
+        """Add a new reservation"""
+        try:
+            # Load existing reservations
+            with open(self.reservations_file, 'r') as f:
+                reservations = json.load(f)
+            
+            # Add reservation ID and timestamp
+            reservation_data['id'] = str(uuid4())[:8].upper()
+            reservation_data['timestamp'] = datetime.now().isoformat()
+            reservation_data['status'] = 'Confirmed'
+            
+            # Add to list
+            reservations.append(reservation_data)
+            
+            # Save back
+            with open(self.reservations_file, 'w') as f:
+                json.dump(reservations, f, indent=2, default=str)
+            
+            return {'success': True, 'id': reservation_data['id']}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+    
+    def get_reservations_by_email(self, email):
+        """Get reservations for a specific email"""
+        try:
+            with open(self.reservations_file, 'r') as f:
+                reservations = json.load(f)
+            return [r for r in reservations if r.get('email') == email]
+        except:
+            return []
+    
+    def cancel_reservation(self, reservation_id):
+        """Cancel a reservation"""
+        try:
+            with open(self.reservations_file, 'r') as f:
+                reservations = json.load(f)
+            
+            for r in reservations:
+                if r.get('id') == reservation_id:
+                    r['status'] = 'Cancelled'
+                    break
+            
+            with open(self.reservations_file, 'w') as f:
+                json.dump(reservations, f, indent=2, default=str)
+            
+            return {'success': True}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+
 # ============================================================================
 # BACKEND CLASSES (Simplified version - use the full backend in production)
 # ============================================================================
@@ -213,8 +281,8 @@ st.sidebar.title("🇱🇰 Navigation")
 page = st.sidebar.radio(
     "Select Page",
     ["🏠 Home", "📍 Explore Locations", "🔍 Search & Filter", 
-     "💡 Recommendations", "� Make Reservation", "🎫 My Bookings",
-     "�💰 Budget Planner", "📊 Analytics", 
+     "💡 Recommendations", "📝 Make Reservation", "🎫 My Bookings",
+     "💰 Budget Planner", "📊 Analytics", 
      "🚨 Emergency Services", "ℹ️ About"]
 )
 
@@ -224,6 +292,14 @@ st.sidebar.metric("Total Locations", len(DataGenerator.LOCATIONS))
 st.sidebar.metric("Restaurants", len(data['restaurants']))
 st.sidebar.metric("Hotels", len(data['hotels']))
 st.sidebar.metric("Attractions", len(data['attractions']))
+
+# Debug info
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 🔧 Debug Info")
+st.sidebar.write(f"Selected: {page}")
+
+# Debug: Show current page
+st.sidebar.write(f"Current page: {page}")
 
 # ============================================================================
 # PAGE: HOME / DASHBOARD
@@ -704,6 +780,37 @@ elif page == "📝 Make Reservation":
     
     st.markdown("Book your perfect Sri Lankan experience!")
     
+    # Show current data status
+    st.info(f"📊 System Status: {len(data['restaurants'])} restaurants, {len(data['hotels'])} hotels, {len(data['attractions'])} attractions loaded")
+    
+    # Show sample data
+    with st.expander("📋 Sample Available Options", expanded=False):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.write("**Sample Restaurants:**")
+            sample_rest = data['restaurants'].head(3)
+            for _, row in sample_rest.iterrows():
+                st.write(f"• {row['name']} ({row['location']})")
+        with col2:
+            st.write("**Sample Hotels:**")
+            sample_hotels = data['hotels'].head(3)
+            for _, row in sample_hotels.iterrows():
+                st.write(f"• {row['name']} ({row['location']})")
+        with col3:
+            st.write("**Sample Attractions:**")
+            sample_attr = data['attractions'].head(3)
+            for _, row in sample_attr.iterrows():
+                st.write(f"• {row['name']} ({row['location']})")
+    
+    # Initialize reservation manager
+    try:
+        if 'reservation_manager' not in st.session_state:
+            st.session_state.reservation_manager = SimpleReservationManager()
+        st.success("✅ Reservation system initialized")
+    except Exception as e:
+        st.error(f"❌ Error initializing reservation system: {e}")
+        st.stop()
+    
     # Reservation type selector
     reservation_type = st.selectbox(
         "What would you like to book?",
@@ -735,20 +842,22 @@ elif page == "📝 Make Reservation":
         with col2:
             # Filter restaurants by location
             location_restaurants = data['restaurants'][data['restaurants']['location'] == selected_location]
-            restaurant_options = [f"{row['name']} - {row['cuisine']} (⭐{row['rating']})" 
-                                for _, row in location_restaurants.iterrows()]
-            restaurant_ids = location_restaurants['id'].tolist()
             
-            if restaurant_options:
-                selected_restaurant_idx = st.selectbox("Select Restaurant", range(len(restaurant_options)), 
-                                                      format_func=lambda x: restaurant_options[x])
-                selected_restaurant_id = restaurant_ids[selected_restaurant_idx]
-                restaurant_info = location_restaurants.iloc[selected_restaurant_idx]
+            if len(location_restaurants) > 0:
+                # Create formatted restaurant options
+                restaurant_options = []
+                for _, row in location_restaurants.iterrows():
+                    restaurant_options.append(f"{row['name']} - {row['cuisine']} (⭐{row['rating']}) - LKR {row['avg_cost_per_person']}/person")
+                
+                selected_restaurant_display = st.selectbox("Select Restaurant", restaurant_options)
+                # Extract restaurant name from the display string
+                selected_restaurant_name = selected_restaurant_display.split(" - ")[0]
+                restaurant_info = location_restaurants[location_restaurants['name'] == selected_restaurant_name].iloc[0]
             else:
                 st.error("No restaurants found in this location")
-                selected_restaurant_id = None
+                restaurant_info = None
         
-        if selected_restaurant_id:
+        if restaurant_info is not None:
             # Reservation details
             col1, col2 = st.columns(2)
             with col1:
@@ -780,29 +889,40 @@ elif page == "📝 Make Reservation":
             # Make reservation button
             if st.button("🎉 Confirm Reservation", type="primary"):
                 if customer_name and customer_email and customer_phone:
-                    try:
-                        # Initialize system if not exists
-                        if 'system' not in st.session_state:
-                            st.session_state.system = SriLankaTourismAssistant()
+                    reservation_data = {
+                        'type': 'Restaurant',
+                        'name': customer_name,
+                        'email': customer_email,
+                        'phone': customer_phone,
+                        'people': number_of_people,
+                        'restaurant': restaurant_info['name'],
+                        'location': selected_location,
+                        'date': str(reservation_date),
+                        'time': str(reservation_time),
+                        'requests': special_requests,
+                        'estimated_cost': estimated_cost
+                    }
+                    
+                    result = st.session_state.reservation_manager.make_reservation(reservation_data)
+                    
+                    if result['success']:
+                        st.success(f"✅ Reservation confirmed! Your booking ID is: {result['id']}")
+                        st.info(f"📧 You can find your booking later using email: {customer_email}")
+                        st.balloons()
                         
-                        result = st.session_state.system.make_restaurant_reservation(
-                            customer_name=customer_name,
-                            customer_email=customer_email,
-                            customer_phone=customer_phone,
-                            restaurant_id=selected_restaurant_id,
-                            reservation_date=reservation_date,
-                            reservation_time=str(reservation_time),
-                            number_of_people=number_of_people,
-                            special_requests=special_requests
-                        )
-                        
-                        if result['success']:
-                            st.success(result['message'])
-                            st.balloons()
-                        else:
-                            st.error(result['message'])
-                    except Exception as e:
-                        st.error(f"Error making reservation: {str(e)}")
+                        # Show booking summary
+                        with st.expander("📋 Booking Summary", expanded=True):
+                            st.write(f"**Booking ID:** {result['id']}")
+                            st.write(f"**Restaurant:** {restaurant_info['name']}")
+                            st.write(f"**Location:** {selected_location}")
+                            st.write(f"**Date:** {reservation_date}")
+                            st.write(f"**Time:** {reservation_time}")
+                            st.write(f"**Party Size:** {number_of_people} people")
+                            st.write(f"**Estimated Cost:** LKR {estimated_cost:,}")
+                            if special_requests:
+                                st.write(f"**Special Requests:** {special_requests}")
+                    else:
+                        st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
                 else:
                     st.warning("Please fill in all required fields (marked with *)")
     
@@ -816,20 +936,23 @@ elif page == "📝 Make Reservation":
         with col2:
             # Filter hotels by location
             location_hotels = data['hotels'][data['hotels']['location'] == selected_location]
-            hotel_options = [f"{row['name']} - {row['type']} (⭐{row['rating']})" 
-                           for _, row in location_hotels.iterrows()]
-            hotel_ids = location_hotels['id'].tolist()
             
-            if hotel_options:
-                selected_hotel_idx = st.selectbox("Select Hotel", range(len(hotel_options)), 
-                                                format_func=lambda x: hotel_options[x])
-                selected_hotel_id = hotel_ids[selected_hotel_idx]
-                hotel_info = location_hotels.iloc[selected_hotel_idx]
+            if len(location_hotels) > 0:
+                # Create formatted hotel options
+                hotel_options = []
+                for _, row in location_hotels.iterrows():
+                    stars = '⭐' * row['star_rating']
+                    hotel_options.append(f"{row['name']} - {row['type']} {stars} (⭐{row['rating']}) - LKR {row['price_per_night']}/night")
+                
+                selected_hotel_display = st.selectbox("Select Hotel", hotel_options)
+                # Extract hotel name from the display string
+                selected_hotel_name = selected_hotel_display.split(" - ")[0]
+                hotel_info = location_hotels[location_hotels['name'] == selected_hotel_name].iloc[0]
             else:
                 st.error("No hotels found in this location")
-                selected_hotel_id = None
+                hotel_info = None
         
-        if selected_hotel_id:
+        if hotel_info is not None:
             # Reservation details
             col1, col2 = st.columns(2)
             with col1:
@@ -844,6 +967,7 @@ elif page == "📝 Make Reservation":
             col1, col2 = st.columns(2)
             with col1:
                 room_type = st.selectbox("Room Type", ["Standard", "Deluxe", "Suite", "Family"])
+            with col2:
                 number_of_rooms = st.number_input("Number of Rooms*", min_value=1, max_value=10, value=1)
             
             special_requests = st.text_area("Special Requests", 
@@ -871,31 +995,45 @@ elif page == "📝 Make Reservation":
                 # Make reservation button
                 if st.button("🎉 Confirm Reservation", type="primary"):
                     if customer_name and customer_email and customer_phone:
-                        try:
-                            # Initialize system if not exists
-                            if 'system' not in st.session_state:
-                                st.session_state.system = SriLankaTourismAssistant()
+                        reservation_data = {
+                            'type': 'Hotel',
+                            'name': customer_name,
+                            'email': customer_email,
+                            'phone': customer_phone,
+                            'people': number_of_people,
+                            'hotel': hotel_info['name'],
+                            'location': selected_location,
+                            'check_in': str(check_in_date),
+                            'check_out': str(check_out_date),
+                            'nights': nights,
+                            'room_type': room_type,
+                            'rooms': number_of_rooms,
+                            'requests': special_requests,
+                            'total_cost': total_cost
+                        }
+                        
+                        result = st.session_state.reservation_manager.make_reservation(reservation_data)
+                        
+                        if result['success']:
+                            st.success(f"✅ Hotel reservation confirmed! Your booking ID is: {result['id']}")
+                            st.info(f"📧 You can find your booking later using email: {customer_email}")
+                            st.balloons()
                             
-                            result = st.session_state.system.make_hotel_reservation(
-                                customer_name=customer_name,
-                                customer_email=customer_email,
-                                customer_phone=customer_phone,
-                                hotel_id=selected_hotel_id,
-                                check_in_date=check_in_date,
-                                check_out_date=check_out_date,
-                                number_of_people=number_of_people,
-                                room_type=room_type,
-                                number_of_rooms=number_of_rooms,
-                                special_requests=special_requests
-                            )
-                            
-                            if result['success']:
-                                st.success(result['message'])
-                                st.balloons()
-                            else:
-                                st.error(result['message'])
-                        except Exception as e:
-                            st.error(f"Error making reservation: {str(e)}")
+                            # Show booking summary
+                            with st.expander("📋 Booking Summary", expanded=True):
+                                st.write(f"**Booking ID:** {result['id']}")
+                                st.write(f"**Hotel:** {hotel_info['name']}")
+                                st.write(f"**Location:** {selected_location}")
+                                st.write(f"**Check-in:** {check_in_date}")
+                                st.write(f"**Check-out:** {check_out_date}")
+                                st.write(f"**Nights:** {nights}")
+                                st.write(f"**Guests:** {number_of_people} people")
+                                st.write(f"**Rooms:** {number_of_rooms} × {room_type}")
+                                st.write(f"**Total Cost:** LKR {total_cost:,}")
+                                if special_requests:
+                                    st.write(f"**Special Requests:** {special_requests}")
+                        else:
+                            st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
                     else:
                         st.warning("Please fill in all required fields (marked with *)")
             else:
@@ -911,20 +1049,23 @@ elif page == "📝 Make Reservation":
         with col2:
             # Filter attractions by location
             location_attractions = data['attractions'][data['attractions']['location'] == selected_location]
-            attraction_options = [f"{row['name']} - {row['category']} (⭐{row['rating']})" 
-                                for _, row in location_attractions.iterrows()]
-            attraction_ids = location_attractions['id'].tolist()
             
-            if attraction_options:
-                selected_attraction_idx = st.selectbox("Select Attraction", range(len(attraction_options)), 
-                                                     format_func=lambda x: attraction_options[x])
-                selected_attraction_id = attraction_ids[selected_attraction_idx]
-                attraction_info = location_attractions.iloc[selected_attraction_idx]
+            if len(location_attractions) > 0:
+                # Create formatted attraction options
+                attraction_options = []
+                for _, row in location_attractions.iterrows():
+                    fee_text = "Free" if row['entry_fee'] == 0 else f"LKR {row['entry_fee']}"
+                    attraction_options.append(f"{row['name']} - {row['category']} (⭐{row['rating']}) - {fee_text}")
+                
+                selected_attraction_display = st.selectbox("Select Attraction", attraction_options)
+                # Extract attraction name from the display string
+                selected_attraction_name = selected_attraction_display.split(" - ")[0]
+                attraction_info = location_attractions[location_attractions['name'] == selected_attraction_name].iloc[0]
             else:
                 st.error("No attractions found in this location")
-                selected_attraction_id = None
+                attraction_info = None
         
-        if selected_attraction_id:
+        if attraction_info is not None:
             # Reservation details
             col1, col2 = st.columns(2)
             with col1:
@@ -962,29 +1103,41 @@ elif page == "📝 Make Reservation":
             # Make reservation button
             if st.button("🎉 Confirm Booking", type="primary"):
                 if customer_name and customer_email and customer_phone:
-                    try:
-                        # Initialize system if not exists
-                        if 'system' not in st.session_state:
-                            st.session_state.system = SriLankaTourismAssistant()
+                    reservation_data = {
+                        'type': 'Attraction',
+                        'name': customer_name,
+                        'email': customer_email,
+                        'phone': customer_phone,
+                        'people': number_of_people,
+                        'attraction': attraction_info['name'],
+                        'location': selected_location,
+                        'date': str(visit_date),
+                        'time': visit_time,
+                        'requests': special_requests,
+                        'total_cost': total_cost
+                    }
+                    
+                    result = st.session_state.reservation_manager.make_reservation(reservation_data)
+                    
+                    if result['success']:
+                        st.success(f"✅ Attraction booking confirmed! Your booking ID is: {result['id']}")
+                        st.info(f"📧 You can find your booking later using email: {customer_email}")
+                        st.balloons()
                         
-                        result = st.session_state.system.make_attraction_reservation(
-                            customer_name=customer_name,
-                            customer_email=customer_email,
-                            customer_phone=customer_phone,
-                            attraction_id=selected_attraction_id,
-                            visit_date=visit_date,
-                            visit_time=visit_time,
-                            number_of_people=number_of_people,
-                            special_requests=special_requests
-                        )
-                        
-                        if result['success']:
-                            st.success(result['message'])
-                            st.balloons()
-                        else:
-                            st.error(result['message'])
-                    except Exception as e:
-                        st.error(f"Error making reservation: {str(e)}")
+                        # Show booking summary
+                        with st.expander("📋 Booking Summary", expanded=True):
+                            st.write(f"**Booking ID:** {result['id']}")
+                            st.write(f"**Attraction:** {attraction_info['name']}")
+                            st.write(f"**Location:** {selected_location}")
+                            st.write(f"**Visit Date:** {visit_date}")
+                            st.write(f"**Visit Time:** {visit_time}")
+                            st.write(f"**Party Size:** {number_of_people} people")
+                            cost_text = "Free Entry!" if total_cost == 0 else f"LKR {total_cost:,}"
+                            st.write(f"**Total Cost:** {cost_text}")
+                            if special_requests:
+                                st.write(f"**Special Requests:** {special_requests}")
+                    else:
+                        st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
                 else:
                     st.warning("Please fill in all required fields (marked with *)")
 
@@ -996,90 +1149,104 @@ elif page == "🎫 My Bookings":
     st.title("🎫 My Bookings")
     
     st.markdown("Manage your reservations and view booking history")
+    st.success("✅ Booking management system is active!")
+    
+    # Initialize reservation manager
+    if 'reservation_manager' not in st.session_state:
+        st.session_state.reservation_manager = SimpleReservationManager()
     
     # Customer lookup
     st.header("🔍 Find Your Bookings")
     customer_email = st.text_input("Enter your email address", placeholder="your.email@example.com")
     
     if customer_email:
-        try:
-            # Initialize system if not exists
-            if 'system' not in st.session_state:
-                st.session_state.system = SriLankaTourismAssistant()
-            
-            # Get customer reservations
-            reservations = st.session_state.system.get_my_reservations(customer_email)
-            
-            if reservations:
-                st.success(f"Found {len(reservations)} booking(s)")
-                
-                # Display reservations
-                for reservation in reservations:
-                    with st.expander(f"📋 {reservation['entity_name']} - {reservation['reservation_id']}", 
-                                   expanded=True):
-                        col1, col2, col3 = st.columns(3)
-                        
-                        with col1:
-                            st.write(f"**Type:** {reservation['reservation_type'].replace('Reservation', '')}")
-                            st.write(f"**Location:** {reservation['location']}")
-                            st.write(f"**Status:** {reservation['status']}")
-                        
-                        with col2:
-                            st.write(f"**Date:** {reservation['reservation_date'][:10]}")
-                            st.write(f"**People:** {reservation['number_of_people']}")
-                            if 'total_cost' in reservation:
-                                st.write(f"**Cost:** LKR {reservation['total_cost']:,}")
-                            elif 'estimated_cost' in reservation:
-                                st.write(f"**Estimated Cost:** LKR {reservation['estimated_cost']:,}")
-                        
-                        with col3:
-                            if reservation['special_requests']:
-                                st.write(f"**Special Requests:** {reservation['special_requests']}")
-                            
-                            # Cancel button
-                            if reservation['status'] == 'Confirmed':
-                                if st.button(f"❌ Cancel Booking", key=f"cancel_{reservation['reservation_id']}"):
-                                    result = st.session_state.system.cancel_my_reservation(reservation['reservation_id'])
-                                    if result['success']:
-                                        st.success("Booking cancelled successfully!")
-                                        st.rerun()
-                                    else:
-                                        st.error(result['message'])
-            else:
-                st.info("No bookings found for this email address.")
+        reservations = st.session_state.reservation_manager.get_reservations_by_email(customer_email)
         
-        except Exception as e:
-            st.error(f"Error retrieving bookings: {str(e)}")
+        if reservations:
+            st.success(f"Found {len(reservations)} booking(s)")
+            
+            # Display reservations
+            for reservation in reservations:
+                entity_name = reservation.get('restaurant') or reservation.get('hotel') or reservation.get('attraction')
+                with st.expander(f"📋 {entity_name} - {reservation['id']}", expanded=True):
+                    col1, col2, col3 = st.columns(3)
+                    
+                    with col1:
+                        st.write(f"**Type:** {reservation['type']}")
+                        st.write(f"**Location:** {reservation['location']}")
+                        st.write(f"**Status:** {reservation['status']}")
+                    
+                    with col2:
+                        if reservation['type'] == 'Hotel':
+                            st.write(f"**Check-in:** {reservation['check_in']}")
+                            st.write(f"**Check-out:** {reservation['check_out']}")
+                        else:
+                            st.write(f"**Date:** {reservation['date']}")
+                        st.write(f"**People:** {reservation['people']}")
+                        
+                        if 'total_cost' in reservation:
+                            try:
+                                cost = int(reservation['total_cost'])
+                                st.write(f"**Cost:** LKR {cost:,}")
+                            except (ValueError, TypeError):
+                                st.write(f"**Cost:** {reservation['total_cost']}")
+                        elif 'estimated_cost' in reservation:
+                            try:
+                                cost = int(reservation['estimated_cost'])
+                                st.write(f"**Estimated Cost:** LKR {cost:,}")
+                            except (ValueError, TypeError):
+                                st.write(f"**Estimated Cost:** {reservation['estimated_cost']}")
+                    
+                    with col3:
+                        if reservation.get('requests'):
+                            st.write(f"**Special Requests:** {reservation['requests']}")
+                        
+                        # Cancel button
+                        if reservation['status'] == 'Confirmed':
+                            if st.button(f"❌ Cancel Booking", key=f"cancel_{reservation['id']}"):
+                                result = st.session_state.reservation_manager.cancel_reservation(reservation['id'])
+                                if result['success']:
+                                    st.success("Booking cancelled successfully!")
+                                    st.rerun()
+                                else:
+                                    st.error(f"Error cancelling booking: {result.get('error', 'Unknown error')}")
+        else:
+            st.info("No bookings found for this email address.")
     
-    # Booking statistics
+    # Simple booking statistics
     st.markdown("---")
-    st.header("📊 System Statistics")
+    st.header("📊 Booking Statistics")
     
     try:
-        if 'system' not in st.session_state:
-            st.session_state.system = SriLankaTourismAssistant()
+        # Load and count reservations
+        with open("reservations.json", 'r') as f:
+            all_reservations = json.load(f)
         
-        dashboard = st.session_state.system.get_booking_dashboard()
-        
-        col1, col2, col3, col4 = st.columns(4)
-        
-        with col1:
-            total_bookings = dashboard['booking_stats'].get('total_reservations', 0)
-            st.metric("Total Bookings", total_bookings)
-        
-        with col2:
-            total_revenue = dashboard['booking_stats'].get('total_revenue', 0)
-            st.metric("Total Revenue", f"LKR {total_revenue:,.0f}")
-        
-        with col3:
-            total_customers = dashboard.get('total_customers', 0)
-            st.metric("Total Customers", total_customers)
-        
-        with col4:
-            bookings_by_type = dashboard['booking_stats'].get('reservations_by_type', {})
-            most_popular = max(bookings_by_type.items(), key=lambda x: x[1])[0] if bookings_by_type else "N/A"
-            st.metric("Most Popular", most_popular.replace('Reservation', ''))
+        if all_reservations:
+            total_bookings = len(all_reservations)
+            confirmed_bookings = len([r for r in all_reservations if r.get('status') == 'Confirmed'])
+            cancelled_bookings = len([r for r in all_reservations if r.get('status') == 'Cancelled'])
+            
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                st.metric("Total Bookings", total_bookings)
+            with col2:
+                st.metric("Confirmed", confirmed_bookings)
+            with col3:
+                st.metric("Cancelled", cancelled_bookings)
+            
+            # Show recent bookings
+            st.subheader("Recent Bookings")
+            recent = all_reservations[-5:] if len(all_reservations) > 5 else all_reservations
+            for booking in reversed(recent):
+                entity_name = booking.get('restaurant') or booking.get('hotel') or booking.get('attraction')
+                st.write(f"• {booking['type']} - {entity_name} ({booking['status']})")
+        else:
+            st.info("No bookings in the system yet.")
     
+    except FileNotFoundError:
+        st.info("No booking data available yet.")
     except Exception as e:
         st.error(f"Error loading statistics: {str(e)}")
 
@@ -1091,6 +1258,26 @@ elif page == "💰 Budget Planner":
     st.title("💰 Trip Budget Planner")
     
     st.markdown("Plan your trip budget and get cost estimates!")
+    st.success("✅ Budget planner is ready to calculate your trip costs!")
+    
+    # Show sample calculation
+    with st.expander("📊 Sample Budget Calculation", expanded=False):
+        st.write("**Example: 3-day trip to Kandy for 2 people**")
+        sample_loc = data['restaurants'][data['restaurants']['location'] == 'Kandy']
+        if len(sample_loc) > 0:
+            avg_meal = sample_loc['avg_cost_per_person'].median()
+            st.write(f"• Average meal cost: LKR {avg_meal:.0f}/person")
+            st.write(f"• 3 days × 3 meals × 2 people: LKR {(avg_meal * 3 * 3 * 2):,.0f}")
+        sample_hotels = data['hotels'][data['hotels']['location'] == 'Kandy']
+        if len(sample_hotels) > 0:
+            avg_hotel = sample_hotels['price_per_night'].median()
+            st.write(f"• Average hotel cost: LKR {avg_hotel:.0f}/night")
+            st.write(f"• 2 nights: LKR {(avg_hotel * 2):,.0f}")
+        st.write("**Use the calculator below for your custom trip!**")
+    st.success("✅ Budget planner is ready to help you plan your trip!")
+    
+    # Debug info
+    st.write("✅ Budget Planner page loaded successfully!")
     
     col1, col2 = st.columns(2)
     
@@ -1102,7 +1289,7 @@ elif page == "💰 Budget Planner":
     with col2:
         meals_per_day = st.number_input("Meals per Day", min_value=1, max_value=5, value=3)
         num_attractions = st.number_input("Attractions to Visit", min_value=1, max_value=20, value=5)
-        hotel_nights = st.number_input("Hotel Nights", min_value=0, max_value=14, value=num_days-1)
+        hotel_nights = st.number_input("Hotel Nights", min_value=0, max_value=14, value=max(0, num_days-1))
     
     if st.button("📊 Calculate Budget", type="primary"):
         # Get location data
@@ -1125,8 +1312,9 @@ elif page == "💰 Budget Planner":
         
         attraction_cost = 0
         if len(loc_attr) > 0:
-            top_attractions = loc_attr.nsmallest(num_attractions, 'entry_fee')
-            attraction_cost = top_attractions['entry_fee'].sum() * num_people
+            # Select cheapest attractions up to num_attractions
+            selected_attractions = loc_attr.nsmallest(min(num_attractions, len(loc_attr)), 'entry_fee')
+            attraction_cost = selected_attractions['entry_fee'].sum() * num_people
         
         total_cost = food_cost + accommodation_cost + attraction_cost
         
@@ -1143,56 +1331,39 @@ elif page == "💰 Budget Planner":
         with col3:
             st.metric("🎯 Attractions", f"LKR {attraction_cost:,.0f}")
         with col4:
-            st.metric("💰 TOTAL", f"LKR {total_cost:,.0f}", delta=None)
+            st.metric("💰 TOTAL", f"LKR {total_cost:,.0f}")
         
-        # Pie chart
-        st.subheader("Cost Distribution")
-        fig, ax = plt.subplots(figsize=(8, 6))
-        
-        costs = [food_cost, accommodation_cost, attraction_cost]
-        labels = ['Food', 'Accommodation', 'Attractions']
-        colors = ['#FF6B6B', '#4ECDC4', '#45B7D1']
-        
-        # Filter out zero costs
-        non_zero = [(c, l, col) for c, l, col in zip(costs, labels, colors) if c > 0]
-        if non_zero:
-            costs, labels, colors = zip(*non_zero)
-            
-            ax.pie(costs, labels=labels, autopct='%1.1f%%', startangle=90, colors=colors)
-            ax.axis('equal')
-            st.pyplot(fig)
-        
-        # Per person breakdown
+        # Simple breakdown table
         st.markdown("---")
-        st.subheader("📊 Per Person Cost")
+        st.subheader("📊 Detailed Breakdown")
         
-        per_person_total = total_cost / num_people
-        per_person_food = food_cost / num_people
-        per_person_accommodation = accommodation_cost / num_people if num_people > 0 else accommodation_cost
-        per_person_attractions = attraction_cost / num_people
-        
-        breakdown_df = pd.DataFrame({
+        breakdown_data = {
             'Category': ['Food', 'Accommodation', 'Attractions', 'TOTAL'],
-            'Cost (LKR)': [f"{per_person_food:,.0f}", f"{per_person_accommodation:,.0f}", 
-                          f"{per_person_attractions:,.0f}", f"{per_person_total:,.0f}"]
-        })
+            'Total Cost (LKR)': [f"{food_cost:,.0f}", f"{accommodation_cost:,.0f}", 
+                                f"{attraction_cost:,.0f}", f"{total_cost:,.0f}"],
+            'Per Person (LKR)': [f"{food_cost/num_people:,.0f}", f"{accommodation_cost/num_people:,.0f}", 
+                                f"{attraction_cost/num_people:,.0f}", f"{total_cost/num_people:,.0f}"]
+        }
         
+        breakdown_df = pd.DataFrame(breakdown_data)
         st.table(breakdown_df)
         
         # Budget recommendations
         st.markdown("---")
-        st.subheader("💡 Budget Recommendations")
+        st.subheader("💡 Budget Analysis")
+        
+        per_person_total = total_cost / num_people
         
         if per_person_total < 20000:
-            st.success("✅ Budget-friendly trip! Great for backpackers and budget travelers.")
+            st.success("✅ **Budget-friendly trip!** Great for backpackers and budget travelers.")
         elif per_person_total < 50000:
-            st.info("✅ Moderate budget. Good balance of comfort and affordability.")
+            st.info("✅ **Moderate budget.** Good balance of comfort and affordability.")
         else:
-            st.warning("✅ Premium trip. Expect luxury accommodations and fine dining.")
+            st.warning("✅ **Premium trip.** Luxury accommodations and fine dining expected.")
         
         # Suggest cheaper alternatives
         st.markdown("---")
-        st.subheader("💸 Ways to Save Money")
+        st.subheader("💸 Money-Saving Tips")
         
         col1, col2 = st.columns(2)
         
@@ -1201,7 +1372,9 @@ elif page == "💰 Budget Planner":
             if len(loc_rest) > 0:
                 budget_rest = loc_rest.nsmallest(3, 'avg_cost_per_person')
                 for _, row in budget_rest.iterrows():
-                    st.write(f"• {row['name']}: LKR {row['avg_cost_per_person']}")
+                    st.write(f"• {row['name']}: LKR {row['avg_cost_per_person']}/person")
+            else:
+                st.write("No restaurant data available for this location")
         
         with col2:
             st.markdown("**Budget Hotels:**")
@@ -1209,6 +1382,17 @@ elif page == "💰 Budget Planner":
                 budget_hotels = loc_hotels.nsmallest(3, 'price_per_night')
                 for _, row in budget_hotels.iterrows():
                     st.write(f"• {row['name']}: LKR {row['price_per_night']}/night")
+            else:
+                st.write("No hotel data available for this location")
+        
+        # Free attractions
+        if len(loc_attr) > 0:
+            free_attractions = loc_attr[loc_attr['entry_fee'] == 0]
+            if len(free_attractions) > 0:
+                st.markdown("---")
+                st.subheader("🆓 Free Attractions")
+                for _, row in free_attractions.iterrows():
+                    st.write(f"• {row['name']} - {row['category']} (⭐{row['rating']})")
 
 # ============================================================================
 # PAGE: ANALYTICS & VISUALIZATIONS
@@ -1594,6 +1778,29 @@ elif page == "ℹ️ About":
     """)
     
     st.balloons()
+
+# ============================================================================
+# FOOTER
+# ============================================================================
+
+# ============================================================================
+# DEBUG: CATCH-ALL FOR UNMATCHED PAGES
+# ============================================================================
+
+else:
+    st.title("🚫 Page Not Found")
+    st.error(f"Unknown page selected: '{page}'")
+    st.write("Available pages:")
+    pages = ["🏠 Home", "📍 Explore Locations", "🔍 Search & Filter", 
+             "💡 Recommendations", "📝 Make Reservation", "🎫 My Bookings",
+             "💰 Budget Planner", "📊 Analytics", 
+             "🚨 Emergency Services", "ℹ️ About"]
+    for p in pages:
+        st.write(f"- {p}")
+    st.write(f"Current selection: '{page}'")
+    st.write(f"Type: {type(page)}")
+    st.write(f"Length: {len(page)}")
+    st.write(f"Repr: {repr(page)}")
 
 # ============================================================================
 # FOOTER
