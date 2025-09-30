@@ -1,0 +1,19 @@
+[
+  {
+    "appointment_id": "CBE93E57",
+    "patient_name": "John Doe",
+    "patient_email": "john.doe@email.com",
+    "patient_phone": "+94-77-1234567",
+    "patient_age": 35,
+    "service_id": "D001",
+    "service_name": "Dr. Samantha Perera",
+    "appointment_date": "2025-10-04T00:26:35.674526",
+    "special_notes": "First consultation",
+    "booking_timestamp": "2025-10-01T00:26:35.675537",
+    "status": "Confirmed",
+    "appointment_type": "DoctorAppointment",
+    "department": "Cardiology",
+    "time_slot": "10:00 AM",
+    "consultation_fee": "3180"
+  }
+]
