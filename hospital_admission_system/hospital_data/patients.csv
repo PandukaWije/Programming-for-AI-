@@ -1,2 +1,4 @@
-patient_name,patient_email,patient_phone,patient_age,total_appointments,total_spent,last_visit,medical_history
-John Doe,john.doe@email.com,+94-77-1234567,35,1,3180,2025-10-04,
+patient_name,patient_email,patient_phone,patient_age,total_appointments,total_spent,last_visit,medical_history,total_bookings,location_preference
+John Doe,john.doe@email.com,+94-77-1234567,35,1.0,3180.0,2025-10-04,,,
+Kumari Perera,kumari.perera@email.com,+94-71-1234567,45,,,2025-10-04,,1.0,Colombo
+dsadsadasdsadsa,psachethana@gmail.com,57575757,27,,,2025-10-02,,1.0,Colombo

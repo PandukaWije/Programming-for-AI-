@@ -1,0 +1,1 @@
+Government Hospital Clinic Queue System\n==================================================\n\n2025-10-02 23:36 - Patient: Kumari Perera | Doctor: Dr. Samantha Perera | Clinic: General Medicine Clinic | Location: Colombo | Date: 2025-10-04 | Session: Afternoon | Queue: #1\n

@@ -1,0 +1,22 @@
+[
+  {
+    "booking_id": "2F29375E",
+    "patient_name": "Kumari Perera",
+    "patient_email": "kumari.perera@email.com",
+    "patient_phone": "+94-71-1234567",
+    "patient_age": 45,
+    "doctor_id": "D001",
+    "doctor_name": "Dr. Samantha Perera",
+    "clinic": "General Medicine Clinic",
+    "department": "General Medicine",
+    "location": "Colombo",
+    "hospital": "Lady Ridgeway Hospital",
+    "appointment_date": "2025-10-04T23:36:15.475013",
+    "session": "Afternoon",
+    "queue_number": 1,
+    "special_notes": "Regular checkup - government hospital visit",
+    "booking_time": "2025-10-02T23:36:15.477147",
+    "status": "Confirmed",
+    "type": "Clinic Booking"
+  }
+]

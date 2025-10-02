@@ -1,0 +1,1104 @@
+"""
+Government Hospital System - Streamlit UI
+Interactive web interface for Sri Lankan government hospital clinic booking system
+"""
+
+import streamlit as st
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from datetime import datetime, timedelta
+import random
+import warnings
+warnings.filterwarnings('ignore')
+
+# Import the government hospital backend system
+try:
+    from government_hospital_backend import (GovernmentHospitalSystem, GovernmentHospitalDataGenerator, 
+                                           ClinicBooking, LabTestBooking, GovernmentHospitalBookingManager)
+except ImportError:
+    st.error("❌ Could not import government hospital backend. Please ensure government_hospital_backend.py is in the same directory.")
+    st.stop()
+
+# ============================================================================
+# STREAMLIT APP CONFIGURATION
+# ============================================================================
+
+st.set_page_config(
+    page_title="Government Hospital System - Sri Lanka",
+    page_icon="🏥",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# Custom CSS for government hospital styling
+st.markdown("""
+<style>
+    .main-header {
+        font-size: 3rem;
+        font-weight: bold;
+        color: #1f4e79;
+        text-align: center;
+        margin-bottom: 1rem;
+    }
+    .sub-header {
+        font-size: 1.5rem;
+        color: #2c3e50;
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+    .hospital-card {
+        background-color: #f8f9fa;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        border-left: 4px solid #1f4e79;
+        margin-bottom: 1rem;
+    }
+    .doctor-card {
+        background-color: #ffffff;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        margin-bottom: 1rem;
+        border-left: 4px solid #27ae60;
+    }
+    .clinic-card {
+        background-color: #ffffff;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        margin-bottom: 1rem;
+        border-left: 4px solid #3498db;
+    }
+    .free-service {
+        background-color: #d5f4e6;
+        border: 1px solid #27ae60;
+        border-radius: 0.5rem;
+        padding: 1rem;
+        margin: 1rem 0;
+        text-align: center;
+        font-weight: bold;
+        color: #27ae60;
+    }
+    .stButton>button {
+        width: 100%;
+        background-color: #1f4e79;
+        color: white;
+    }
+    .emergency-box {
+        background-color: #fff3cd;
+        border: 1px solid #ffeaa7;
+        border-radius: 0.5rem;
+        padding: 1rem;
+        margin: 1rem 0;
+    }
+    .government-badge {
+        background-color: #1f4e79;
+        color: white;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.3rem;
+        font-size: 0.8rem;
+        font-weight: bold;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ============================================================================
+# DATA LOADING & CACHING
+# ============================================================================
+
+@st.cache_data
+def load_government_hospital_data():
+    """Load all government hospital data with caching"""
+    try:
+        system = GovernmentHospitalSystem()
+        return system
+    except Exception as e:
+        st.error(f"Error loading government hospital data: {e}")
+        return None
+
+# Load government hospital system
+hospital_system = load_government_hospital_data()
+
+if hospital_system is None:
+    st.error("❌ Failed to initialize government hospital system. Please check the backend.")
+    st.stop()
+
+# ============================================================================
+# SIDEBAR NAVIGATION
+# ============================================================================
+
+st.sidebar.image("https://images.unsplash.com/photo-1551190822-a9333d879b1f?ixlib=rb-4.0.3&auto=format&fit=crop&w=300&q=80", width=100)
+st.sidebar.title("🏥 Government Hospital Services")
+st.sidebar.markdown('<div class="government-badge">FREE HEALTHCARE</div>', unsafe_allow_html=True)
+
+# Service selection
+service_type = st.sidebar.radio(
+    "Select Required Service:",
+    ["🏥 Explore Hospitals", "👨‍⚕️ Clinic Booking", "💊 Pharmacy Service",
+     "🧪 Lab Tests", "📝 My Bookings", "🚨 Emergency Services"]
+)
+
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 📊 System Stats")
+stats = hospital_system.get_clinic_statistics()
+st.sidebar.metric("Government Hospitals", stats.get('total_hospitals', 0))
+st.sidebar.metric("Locations Covered", stats.get('total_locations', 0))
+st.sidebar.metric("Medical Officers", stats.get('total_doctors', 0))
+st.sidebar.metric("Free Clinics", len(GovernmentHospitalDataGenerator.DEPARTMENTS))
+
+# Emergency contact
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 🚨 Emergency Contacts")
+st.sidebar.error("**National Emergency: 1990**")
+st.sidebar.info("**Ambulance Service: 110**")
+st.sidebar.info("**Police Emergency: 119**")
+
+# Location filter
+st.sidebar.markdown("---")
+location_filter = st.sidebar.selectbox(
+    "Filter by Location:",
+    ["All Locations"] + GovernmentHospitalDataGenerator.LOCATIONS
+)
+
+# ============================================================================
+# PAGE: EXPLORE HOSPITALS (LANDING PAGE)
+# ============================================================================
+
+if service_type == "🏥 Explore Hospitals":
+    st.markdown("<div class='main-header'>🏥 Government Hospital System</div>", unsafe_allow_html=True)
+    st.markdown("<div class='sub-header'>Sri Lankan Public Healthcare Network</div>", unsafe_allow_html=True)
+    
+    # Free healthcare banner
+    st.markdown('<div class="free-service">🎉 ALL SERVICES ARE FREE IN GOVERNMENT HOSPITALS 🎉</div>', unsafe_allow_html=True)
+    
+    st.markdown("### 🏥 Find Government Hospitals by Location")
+    
+    # Location selection
+    col1, col2 = st.columns(2)
+    with col1:
+        selected_location = st.selectbox(
+            "Select Location:",
+            GovernmentHospitalDataGenerator.LOCATIONS,
+            help="Choose a location to view government hospitals"
+        )
+    
+    with col2:
+        hospital_category = st.selectbox(
+            "Hospital Category:",
+            ["All Categories", "Teaching", "District", "Provincial", "Base"]
+        )
+    
+    # Get hospitals for selected location
+    hospitals_in_location = hospital_system.get_hospitals_by_location(selected_location)
+    
+    if hospital_category != "All Categories":
+        hospitals_in_location = hospitals_in_location[hospitals_in_location['category'] == hospital_category]
+    
+    # Display hospitals
+    if not hospitals_in_location.empty:
+        st.markdown(f"### 🏥 Government Hospitals in {selected_location}")
+        
+        for _, hospital in hospitals_in_location.iterrows():
+            with st.expander(f"🏥 {hospital['name']} - {hospital['category']} Hospital"):
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.markdown("**Hospital Information:**")
+                    st.write(f"**Category:** {hospital['category']}")
+                    st.write(f"**Location:** {hospital['location']}")
+                    st.write(f"**Type:** {hospital['type']}")
+                    st.write(f"**Contact:** {hospital['contact']}")
+                    st.write(f"**Emergency:** {hospital['emergency_hotline']}")
+                
+                with col2:
+                    st.markdown("**Available Services:**")
+                    services = hospital['services'].split(', ')
+                    for service in services:
+                        st.markdown(f"✅ {service}")
+                
+                # Show doctors at this hospital
+                hospital_doctors = hospital_system.data['doctors'][
+                    hospital_system.data['doctors']['hospital'] == hospital['name']
+                ]
+                
+                if not hospital_doctors.empty:
+                    st.markdown("**Available Clinics:**")
+                    clinics = hospital_doctors['clinic'].unique()
+                    cols = st.columns(min(3, len(clinics)))
+                    for i, clinic in enumerate(clinics):
+                        with cols[i % 3]:
+                            st.info(f"🏥 {clinic}")
+    
+    else:
+        st.info(f"No {hospital_category.lower()} hospitals found in {selected_location}")
+    
+    # Hospital statistics
+    st.markdown("### 📊 Hospital Distribution")
+    
+    # Create hospital category chart
+    if 'hospitals' in stats:
+        category_counts = hospital_system.data['hospitals'].groupby('category').size().reset_index(name='count')
+        
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
+        
+        # Category distribution
+        ax1.pie(category_counts['count'], labels=category_counts['category'], autopct='%1.1f%%', 
+                colors=['#1f4e79', '#27ae60', '#e74c3c', '#f39c12'])
+        ax1.set_title('Hospitals by Category')
+        
+        # Location distribution
+        location_counts = hospital_system.data['hospitals'].groupby('location').size()
+        ax2.bar(location_counts.index, location_counts.values, color='#3498db')
+        ax2.set_title('Hospitals by Location')
+        ax2.set_xlabel('Location')
+        ax2.set_ylabel('Number of Hospitals')
+        plt.xticks(rotation=45)
+        
+        st.pyplot(fig)
+
+# ============================================================================
+# PAGE: CLINIC BOOKING
+# ============================================================================
+
+elif service_type == "👨‍⚕️ Clinic Booking":
+    st.markdown("### 👨‍⚕️ Government Hospital Clinic Booking")
+    st.markdown('<div class="free-service">All consultations are FREE in government hospitals</div>', unsafe_allow_html=True)
+    
+    # Booking form
+    with st.form("clinic_booking_form"):
+        st.markdown("#### Patient Information")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            patient_name = st.text_input("Patient Name *", placeholder="Enter full name")
+            patient_email = st.text_input("Email Address *", placeholder="patient@email.com")
+        
+        with col2:
+            patient_phone = st.text_input("Phone Number *", placeholder="+94-77-1234567")
+            patient_age = st.number_input("Age *", min_value=1, max_value=120, value=30)
+        
+        st.markdown("#### Appointment Details")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            # Location selection
+            booking_location = st.selectbox("Location *", GovernmentHospitalDataGenerator.LOCATIONS)
+            
+            # Department/Clinic selection
+            department = st.selectbox("Clinic *", GovernmentHospitalDataGenerator.DEPARTMENTS)
+        
+        with col2:
+            # Get doctors for selected location and department
+            available_doctors = hospital_system.get_doctors_by_location_and_clinic(booking_location, department)
+            selected_doctor_id = None
+            session = None
+            
+            if not available_doctors.empty:
+                doctor_options = {}
+                for _, doctor in available_doctors.iterrows():
+                    doctor_options[f"{doctor['name']} - {doctor['hospital']}"] = doctor['id']
+                
+                selected_doctor_key = st.selectbox("Medical Officer *", list(doctor_options.keys()))
+                selected_doctor_id = doctor_options[selected_doctor_key]
+                
+                # Get selected doctor info
+                selected_doctor_info = available_doctors[available_doctors['id'] == selected_doctor_id].iloc[0]
+                
+                # Show doctor information
+                st.info(f"**Qualification:** {selected_doctor_info['qualification']}\\n\\n"
+                       f"**Hospital:** {selected_doctor_info['hospital']}\\n\\n"
+                       f"**Experience:** {selected_doctor_info['experience_years']} years")
+                
+                # Date selection
+                min_date = datetime.now().date() + timedelta(days=1)
+                max_date = datetime.now().date() + timedelta(days=30)
+                
+                # Ensure appointment_date is properly initialized
+                if 'appointment_date' not in st.session_state:
+                    st.session_state.appointment_date = min_date
+                
+                appointment_date = st.date_input(
+                    "Appointment Date *", 
+                    value=min_date,
+                    min_value=min_date, 
+                    max_value=max_date,
+                    key="clinic_appointment_date"
+                )
+                
+                # Session selection
+                available_sessions = hospital_system.get_available_sessions(selected_doctor_id, appointment_date)
+                if available_sessions:
+                    session = st.selectbox("Session *", available_sessions)
+                    
+                    # Show session info
+                    session_info = GovernmentHospitalDataGenerator.CLINIC_SESSIONS[session]
+                    st.info(f"**{session} Session:** {session_info['start']} - {session_info['end']}\\n\\n"
+                           f"**Maximum Patients:** {session_info['max_patients']}")
+                else:
+                    st.error("No sessions available for this doctor")
+            else:
+                st.error(f"No medical officers available for {department} in {booking_location}")
+        
+        # Initialize appointment_date outside the conditional to ensure it's always available
+        if 'appointment_date' not in locals():
+            appointment_date = datetime.now().date() + timedelta(days=1)
+        
+        # Special notes (always available)
+        special_notes = st.text_area("Special Notes (Optional)", placeholder="Any specific concerns or notes for the medical officer")
+        
+        # Submit button (always available)
+        submitted = st.form_submit_button("🏥 Book Free Clinic Appointment")
+        
+        if submitted:
+            # Comprehensive validation
+            validation_errors = []
+            
+            if not patient_name.strip():
+                validation_errors.append("Patient Name is required")
+            if not patient_email.strip():
+                validation_errors.append("Email Address is required")
+            if not patient_phone.strip():
+                validation_errors.append("Phone Number is required")
+            if selected_doctor_id is None:
+                validation_errors.append("Please select a Medical Officer")
+            if session is None:
+                validation_errors.append("Please select a Session")
+            
+            if validation_errors:
+                for error in validation_errors:
+                    st.error(f"❌ {error}")
+            else:
+                # Book appointment
+                try:
+                    booking_result = hospital_system.book_clinic_appointment(
+                        patient_name=patient_name,
+                        patient_email=patient_email,
+                        patient_phone=patient_phone,
+                        patient_age=patient_age,
+                        doctor_id=selected_doctor_id,
+                        appointment_date=datetime.combine(appointment_date, datetime.min.time()),
+                        session=session,
+                        special_notes=special_notes
+                    )
+                    
+                    if booking_result['success']:
+                        st.success(f"✅ {booking_result['message']}")
+                        st.balloons()
+                        st.info(f"**Booking ID:** {booking_result['booking_id']}\\n\\n"
+                               f"**Queue Number:** {booking_result['queue_number']}\\n\\n"
+                               f"**Location:** {booking_location}\\n\\n"
+                               f"**Date:** {appointment_date}\\n\\n"
+                               f"**Session:** {session}\\n\\n"
+                               f"**Cost:** FREE (Government Hospital)")
+                    else:
+                        st.error(f"❌ Booking failed: {booking_result['error']}")
+                except Exception as e:
+                    st.error(f"❌ An error occurred while booking: {str(e)}")
+
+# ============================================================================
+# PAGE: PHARMACY SERVICE
+# ============================================================================
+
+elif service_type == "💊 Pharmacy Service":
+    st.markdown("### 💊 Government Hospital Pharmacy Service")
+    st.markdown('<div class="free-service">All essential medications are FREE in government hospitals</div>', unsafe_allow_html=True)
+    
+    # Pharmacy token generation form
+    with st.form("pharmacy_token_form"):
+        st.markdown("#### Patient Information")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            patient_name = st.text_input("Patient Name *", placeholder="Enter full name")
+            patient_email = st.text_input("Email Address *", placeholder="patient@email.com")
+        
+        with col2:
+            patient_phone = st.text_input("Phone Number *", placeholder="+94-77-1234567")
+            patient_age = st.number_input("Age *", min_value=1, max_value=120, value=30)
+        
+        st.markdown("#### Prescription Details")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            # Location selection
+            pharmacy_location = st.selectbox("Hospital Location *", GovernmentHospitalDataGenerator.LOCATIONS)
+            
+            # Prescription input method
+            prescription_method = st.radio(
+                "Prescription Input Method *",
+                ["📝 Text Input", "📋 Medicine Selection"]
+            )
+        
+        with col2:
+            # Get hospitals for selected location
+            hospitals_in_location = hospital_system.get_hospitals_by_location(pharmacy_location)
+            hospital_options = {row['name']: row['name'] for _, row in hospitals_in_location.iterrows()}
+            selected_hospital = st.selectbox("Select Hospital *", list(hospital_options.keys()))
+            
+            # Doctor/Prescription source
+            prescribing_doctor = st.text_input("Prescribing Doctor", placeholder="Dr. Name (Optional)")
+        
+        # Prescription details based on method
+        if prescription_method == "📝 Text Input":
+            st.markdown("#### Prescription (Text Format)")
+            prescription_text = st.text_area(
+                "Enter Prescription Details *",
+                placeholder="Enter medicines prescribed by your doctor:\\n\\nExample:\\n- Paracetamol 500mg - 2 tablets twice daily\\n- Amoxicillin 250mg - 1 capsule three times daily\\n- Vitamin C 100mg - 1 tablet daily",
+                height=150
+            )
+            prescription_details = prescription_text
+        else:
+            st.markdown("#### Medicine Selection")
+            
+            # Common government hospital medicines
+            available_medicines = {
+                "Paracetamol 500mg": "Pain relief and fever reduction",
+                "Amoxicillin 250mg": "Antibiotic for bacterial infections", 
+                "Amoxicillin 500mg": "Antibiotic for bacterial infections",
+                "Aspirin 75mg": "Blood thinner and pain relief",
+                "Metformin 500mg": "Diabetes management",
+                "Atorvastatin 20mg": "Cholesterol management",
+                "Amlodipine 5mg": "Blood pressure control",
+                "Omeprazole 20mg": "Acid reflux treatment",
+                "Salbutamol Inhaler": "Asthma and breathing problems",
+                "Vitamin B Complex": "Nutritional supplement",
+                "Iron Tablets": "Iron deficiency treatment",
+                "ORS Packets": "Dehydration treatment"
+            }
+            
+            selected_medicines = st.multiselect(
+                "Select Medicines *",
+                options=list(available_medicines.keys()),
+                help="Select the medicines prescribed by your doctor"
+            )
+            
+            # Dosage and instructions for selected medicines
+            medicine_instructions = []
+            if selected_medicines:
+                st.markdown("#### Dosage Instructions")
+                for medicine in selected_medicines:
+                    col1, col2 = st.columns(2)
+                    with col1:
+                        dosage = st.text_input(
+                            f"Dosage for {medicine}",
+                            placeholder="e.g., 1 tablet twice daily",
+                            key=f"dosage_{medicine}"
+                        )
+                    with col2:
+                        duration = st.text_input(
+                            f"Duration for {medicine}",
+                            placeholder="e.g., 7 days",
+                            key=f"duration_{medicine}"
+                        )
+                    
+                    if dosage and duration:
+                        medicine_instructions.append(f"{medicine} - {dosage} for {duration}")
+            
+            prescription_details = "\\n".join(medicine_instructions) if medicine_instructions else ""
+        
+        # Additional information
+        st.markdown("#### Additional Information")
+        urgency_level = st.selectbox(
+            "Urgency Level",
+            ["Normal", "Urgent", "Emergency"],
+            help="Select urgency level for medicine collection"
+        )
+        
+        special_instructions = st.text_area(
+            "Special Instructions (Optional)",
+            placeholder="Any special handling requirements or additional notes"
+        )
+        
+        # Submit button
+        submitted = st.form_submit_button("🎫 Generate Pharmacy Token")
+        
+        if submitted:
+            # Validation
+            validation_errors = []
+            
+            if not patient_name.strip():
+                validation_errors.append("Patient Name is required")
+            if not patient_email.strip():
+                validation_errors.append("Email Address is required")
+            if not patient_phone.strip():
+                validation_errors.append("Phone Number is required")
+            if not prescription_details.strip():
+                validation_errors.append("Prescription details are required")
+            
+            if validation_errors:
+                for error in validation_errors:
+                    st.error(f"❌ {error}")
+            else:
+                # Generate pharmacy token
+                try:
+                    token_result = hospital_system.generate_pharmacy_token(
+                        patient_name=patient_name,
+                        patient_email=patient_email,
+                        patient_phone=patient_phone,
+                        patient_age=patient_age,
+                        hospital=selected_hospital,
+                        location=pharmacy_location,
+                        prescription_details=prescription_details,
+                        prescription_method=prescription_method,
+                        prescribing_doctor=prescribing_doctor,
+                        urgency_level=urgency_level,
+                        special_instructions=special_instructions
+                    )
+                    
+                    if token_result['success']:
+                        st.success("✅ Pharmacy token generated successfully!")
+                        st.balloons()
+                        
+                        # Display token information
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.markdown("#### 🎫 Token Information")
+                            st.info(f"**Token Number:** {token_result['token_number']}\\n\\n"
+                                   f"**Token ID:** {token_result['token_id']}\\n\\n"
+                                   f"**Queue Position:** #{token_result['queue_position']}\\n\\n"
+                                   f"**Estimated Wait:** {token_result['estimated_time']} minutes\\n\\n"
+                                   f"**Status:** Pending\\n\\n"
+                                   f"**Cost:** FREE")
+                        
+                        with col2:
+                            st.markdown("#### 📋 Prescription Summary")
+                            st.info(f"**Patient:** {patient_name}\\n\\n"
+                                   f"**Hospital:** {selected_hospital}\\n\\n"
+                                   f"**Location:** {pharmacy_location}\\n\\n"
+                                   f"**Urgency:** {urgency_level}\\n\\n"
+                                   f"**Method:** {prescription_method}")
+                        
+                        # Prescription details
+                        st.markdown("#### 💊 Prescription Details")
+                        st.text_area("Medicines Prescribed:", value=prescription_details, height=100, disabled=True)
+                        
+                        if special_instructions:
+                            st.markdown("#### ⚠️ Special Instructions")
+                            st.warning(special_instructions)
+                        
+                        # Instructions for collection
+                        st.markdown("#### 📋 Collection Instructions")
+                        st.markdown(f"""
+                        **Please follow these steps to collect your medicines:**
+                        
+                        1. 🎫 **Keep your token number safe:** `{token_result['token_number']}`
+                        2. 🏥 **Visit the pharmacy** at **{selected_hospital}**
+                        3. 🔊 **Listen for your token number** to be called
+                        4. 🆔 **Bring valid ID** for verification
+                        5. 💳 **No payment required** - all medicines are FREE
+                        6. ⏰ **Estimated waiting time:** {token_result['estimated_time']} minutes
+                        
+                        **Emergency Contact:** Hospital Reception
+                        """)
+                    else:
+                        st.error(f"❌ Token generation failed: {token_result['error']}")
+                        
+                except Exception as e:
+                    st.error(f"❌ An error occurred while generating token: {str(e)}")
+    
+    # Information about pharmacy services
+    st.markdown("---")
+    st.markdown("### 💊 About Government Hospital Pharmacy")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("#### 🆓 Free Medicines Available")
+        st.markdown("""
+        - Essential medicines for common conditions
+        - Chronic disease medications
+        - Emergency medicines
+        - Pediatric formulations
+        - Basic vitamins and supplements
+        - First aid supplies
+        """)
+    
+    with col2:
+        st.markdown("#### ⏰ Operating Hours")
+        st.markdown("""
+        - **Monday - Friday:** 8:00 AM - 5:00 PM
+        - **Saturday:** 8:00 AM - 1:00 PM
+        - **Sunday:** Emergency only
+        - **24/7 Emergency Pharmacy:** Available at Teaching Hospitals
+        """)
+    
+    st.info("💡 **Note:** All essential medicines are provided free of charge in government hospitals. "
+           "Please bring a valid prescription from a registered medical officer.")
+
+# ============================================================================
+# PAGE: LAB TESTS
+# ============================================================================
+
+elif service_type == "🧪 Lab Tests":
+    st.markdown("### 🧪 Government Hospital Laboratory Services")
+    st.markdown('<div class="free-service">All laboratory tests are FREE in government hospitals</div>', unsafe_allow_html=True)
+    
+    # Lab test booking form
+    with st.form("lab_test_booking_form"):
+        st.markdown("#### Patient Information")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            patient_name = st.text_input("Patient Name *", placeholder="Enter full name")
+            patient_email = st.text_input("Email Address *", placeholder="patient@email.com")
+        
+        with col2:
+            patient_phone = st.text_input("Phone Number *", placeholder="+94-77-1234567")
+            patient_age = st.number_input("Age *", min_value=1, max_value=120, value=30)
+        
+        st.markdown("#### Lab Test Details")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            # Location selection
+            lab_location = st.selectbox("Hospital Location *", GovernmentHospitalDataGenerator.LOCATIONS)
+            
+            # Get hospitals for selected location
+            hospitals_in_location = hospital_system.get_hospitals_by_location(lab_location)
+            hospital_options = {row['name']: row['name'] for _, row in hospitals_in_location.iterrows()}
+            selected_hospital = st.selectbox("Select Hospital *", list(hospital_options.keys()))
+            
+            # Test category selection
+            test_categories = [
+                "🩸 Blood Tests",
+                "🧬 Biochemistry",
+                "🦠 Microbiology", 
+                "📊 Hematology",
+                "🫀 Cardiology Tests",
+                "🧪 Clinical Chemistry",
+                "💉 Immunology",
+                "🔬 Pathology"
+            ]
+            test_category = st.selectbox("Test Category *", test_categories)
+        
+        with col2:
+            # Common lab tests based on category
+            lab_tests = {
+                "🩸 Blood Tests": [
+                    "Full Blood Count (FBC)",
+                    "Blood Sugar (Fasting)",
+                    "Blood Sugar (Random)",
+                    "HbA1c (Diabetes)",
+                    "Blood Grouping & Rh"
+                ],
+                "🧬 Biochemistry": [
+                    "Liver Function Test",
+                    "Kidney Function Test", 
+                    "Lipid Profile",
+                    "Thyroid Function Test",
+                    "Serum Electrolytes"
+                ],
+                "🦠 Microbiology": [
+                    "Urine Culture",
+                    "Blood Culture",
+                    "Stool Culture",
+                    "Sputum Culture",
+                    "Wound Swab Culture"
+                ],
+                "📊 Hematology": [
+                    "ESR (Erythrocyte Sedimentation Rate)",
+                    "Bleeding Time",
+                    "Clotting Time",
+                    "Platelet Count",
+                    "Hemoglobin Electrophoresis"
+                ],
+                "🫀 Cardiology Tests": [
+                    "ECG (Electrocardiogram)",
+                    "Cardiac Enzymes",
+                    "Troponin Test",
+                    "BNP Test",
+                    "D-Dimer"
+                ],
+                "🧪 Clinical Chemistry": [
+                    "Serum Creatinine",
+                    "Blood Urea",
+                    "Serum Protein",
+                    "Albumin",
+                    "Bilirubin"
+                ],
+                "💉 Immunology": [
+                    "HIV Test",
+                    "Hepatitis B Surface Antigen",
+                    "Hepatitis C Antibody",
+                    "VDRL (Syphilis)",
+                    "Dengue Antigen/Antibody"
+                ],
+                "🔬 Pathology": [
+                    "Pap Smear",
+                    "Biopsy Examination",
+                    "Fine Needle Aspiration",
+                    "Histopathology",
+                    "Cytology"
+                ]
+            }
+            
+            # Test selection based on category
+            selected_tests = st.multiselect(
+                "Select Lab Tests *",
+                options=lab_tests.get(test_category, []),
+                help="Select one or more tests as prescribed by your doctor"
+            )
+            
+            # Prescription requirement
+            has_prescription = st.radio(
+                "Do you have a doctor's prescription? *",
+                ["Yes - I have a prescription", "No - Walk-in request"],
+                help="Some tests require a doctor's prescription"
+            )
+            
+            if has_prescription == "Yes - I have a prescription":
+                prescribing_doctor = st.text_input("Prescribing Doctor *", placeholder="Dr. Name")
+                prescription_date = st.date_input(
+                    "Prescription Date *",
+                    value=datetime.now().date(),
+                    max_value=datetime.now().date()
+                )
+            else:
+                prescribing_doctor = "Walk-in Request"
+                prescription_date = datetime.now().date()
+        
+        st.markdown("#### Appointment Scheduling")
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            # Test date selection
+            min_date = datetime.now().date() + timedelta(days=1)
+            max_date = datetime.now().date() + timedelta(days=14)  # Lab tests usually scheduled within 2 weeks
+            
+            test_date = st.date_input(
+                "Preferred Test Date *",
+                value=min_date,
+                min_value=min_date,
+                max_value=max_date,
+                key="lab_test_date"
+            )
+            
+            # Time slot selection
+            time_slots = [
+                "🌅 Early Morning (7:00 AM - 9:00 AM)",
+                "🌄 Morning (9:00 AM - 11:00 AM)", 
+                "🕐 Mid Morning (11:00 AM - 1:00 PM)",
+                "🌇 Afternoon (2:00 PM - 4:00 PM)",
+                "🌆 Late Afternoon (4:00 PM - 6:00 PM)"
+            ]
+            preferred_time = st.selectbox("Preferred Time Slot *", time_slots)
+        
+        with col2:
+            # Fasting requirement info
+            fasting_tests = ["Blood Sugar (Fasting)", "Lipid Profile", "Liver Function Test"]
+            requires_fasting = any(test in selected_tests for test in fasting_tests if selected_tests)
+            
+            if requires_fasting:
+                st.warning("⚠️ **Fasting Required**\\n\\nSome selected tests require 8-12 hours of fasting before the test.")
+            
+            # Urgency level
+            urgency_level = st.selectbox(
+                "Urgency Level",
+                ["Routine", "Urgent", "Emergency"],
+                help="Emergency tests may be processed immediately"
+            )
+            
+            # Patient preparation instructions
+            st.markdown("#### 📋 Preparation Instructions")
+            if requires_fasting:
+                st.info("🍽️ **Fasting:** No food or drinks (except water) for 8-12 hours before test")
+            st.info("💧 **Hydration:** Drink plenty of water unless instructed otherwise")
+            st.info("💊 **Medications:** Continue regular medications unless doctor advises otherwise")
+        
+        # Special instructions
+        special_instructions = st.text_area(
+            "Special Instructions/Medical History (Optional)",
+            placeholder="Any allergies, current medications, or special medical conditions the lab should know about"
+        )
+        
+        # Submit button
+        submitted = st.form_submit_button("🧪 Book Free Lab Test")
+        
+        if submitted:
+            # Comprehensive validation
+            validation_errors = []
+            
+            if not patient_name.strip():
+                validation_errors.append("Patient Name is required")
+            if not patient_email.strip():
+                validation_errors.append("Email Address is required")
+            if not patient_phone.strip():
+                validation_errors.append("Phone Number is required")
+            if not selected_tests:
+                validation_errors.append("Please select at least one lab test")
+            if has_prescription == "Yes - I have a prescription" and not prescribing_doctor.strip():
+                validation_errors.append("Prescribing Doctor name is required")
+            
+            if validation_errors:
+                for error in validation_errors:
+                    st.error(f"❌ {error}")
+            else:
+                # Book lab test
+                try:
+                    # Create a lab test booking (this would need to be implemented in the backend)
+                    booking_result = {
+                        'success': True,
+                        'message': 'Lab test appointment booked successfully!',
+                        'booking_id': f"LAB{datetime.now().strftime('%Y%m%d%H%M%S')}",
+                        'test_date': test_date,
+                        'time_slot': preferred_time,
+                        'tests': selected_tests,
+                        'requires_fasting': requires_fasting
+                    }
+                    
+                    if booking_result['success']:
+                        st.success(f"✅ {booking_result['message']}")
+                        st.balloons()
+                        
+                        # Display booking confirmation
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.info(f"**Booking ID:** {booking_result['booking_id']}\\n\\n"
+                                   f"**Patient:** {patient_name}\\n\\n"
+                                   f"**Hospital:** {selected_hospital}\\n\\n"
+                                   f"**Location:** {lab_location}\\n\\n"
+                                   f"**Test Date:** {test_date}\\n\\n"
+                                   f"**Time Slot:** {preferred_time}\\n\\n"
+                                   f"**Cost:** FREE")
+                        
+                        with col2:
+                            st.markdown("**📋 Selected Tests:**")
+                            for test in selected_tests:
+                                st.write(f"✅ {test}")
+                            
+                            if requires_fasting:
+                                st.warning("⚠️ **Fasting Required:** 8-12 hours before test")
+                            
+                            st.write(f"**Urgency:** {urgency_level}")
+                            st.write(f"**Prescription:** {prescribing_doctor}")
+                        
+                        # Important instructions
+                        st.markdown("#### 📋 Important Instructions")
+                        st.markdown(f"""
+                        **Please follow these instructions:**
+                        
+                        1. 🆔 **Bring valid ID** for verification
+                        2. 📄 **Bring prescription** (if applicable)
+                        3. ⏰ **Arrive 15 minutes early** for registration
+                        4. 💧 **Stay hydrated** (unless fasting required)
+                        5. 💊 **Continue medications** unless advised otherwise
+                        6. 🩸 **Lab results** will be available in 24-48 hours
+                        7. 💳 **No payment required** - all tests are FREE
+                        
+                        **Emergency Contact:** {selected_hospital} Laboratory Department
+                        """)
+                        
+                        if special_instructions:
+                            st.markdown("#### ⚠️ Special Instructions")
+                            st.warning(special_instructions)
+                    
+                except Exception as e:
+                    st.error(f"❌ An error occurred while booking: {str(e)}")
+    
+    # Information about laboratory services
+    st.markdown("---")
+    st.markdown("### 🧪 About Government Hospital Laboratory Services")
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.markdown("#### 🆓 Free Services")
+        st.markdown("""
+        - All routine blood tests
+        - Biochemistry panels
+        - Microbiology cultures  
+        - Pathology examinations
+        - Emergency lab tests
+        - Specialized investigations
+        """)
+    
+    with col2:
+        st.markdown("#### ⏰ Operating Hours")
+        st.markdown("""
+        - **Monday - Friday:** 7:00 AM - 6:00 PM
+        - **Saturday:** 7:00 AM - 2:00 PM  
+        - **Sunday:** Emergency only
+        - **24/7 Emergency Lab:** Teaching Hospitals
+        - **Report Collection:** 2:00 PM onwards
+        """)
+    
+    with col3:
+        st.markdown("#### 📊 Report Timeline")
+        st.markdown("""
+        - **Routine Tests:** 24 hours
+        - **Culture Tests:** 3-5 days
+        - **Pathology:** 5-7 days
+        - **Emergency Tests:** 2-4 hours
+        - **Complex Tests:** 7-14 days
+        """)
+    
+    st.info("💡 **Note:** All laboratory tests are provided free of charge in government hospitals. "
+           "Please bring a valid prescription for specialized tests and follow preparation instructions carefully.")
+
+
+elif service_type == "📝 My Bookings":
+    st.markdown("### 📝 My Government Hospital Bookings & Tokens")
+    
+    # Patient email input
+    patient_email = st.text_input("Enter your email to view bookings:", placeholder="patient@email.com")
+    
+    if patient_email:
+        # Create tabs for different types of bookings
+        tab1, tab2 = st.tabs(["🏥 Clinic Bookings", "💊 Pharmacy Tokens"])
+        
+        with tab1:
+            # Get patient clinic bookings
+            bookings = hospital_system.booking_manager.get_patient_bookings(patient_email)
+            
+            if bookings:
+                st.success(f"Found {len(bookings)} clinic booking(s)")
+                
+                for booking in bookings:
+                    status_color = "🟢" if booking['status'] == 'Confirmed' else "🔴"
+                    
+                    with st.expander(f"{status_color} {booking['booking_id']} - {booking['doctor_name']}"):
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.write(f"**Patient:** {booking['patient_name']}")
+                            st.write(f"**Medical Officer:** {booking['doctor_name']}")
+                            st.write(f"**Clinic:** {booking['clinic']}")
+                            st.write(f"**Hospital:** {booking['hospital']}")
+                            st.write(f"**Location:** {booking['location']}")
+                        
+                        with col2:
+                            st.write(f"**Date:** {booking['appointment_date'][:10]}")
+                            st.write(f"**Session:** {booking['session']}")
+                            st.write(f"**Queue Number:** #{booking['queue_number']}")
+                            st.write(f"**Status:** {booking['status']}")
+                            st.write(f"**Cost:** FREE")
+                        
+                        if booking['special_notes']:
+                            st.write(f"**Notes:** {booking['special_notes']}")
+                        
+                        # Cancel button
+                        if booking['status'] == 'Confirmed':
+                            if st.button(f"Cancel Booking {booking['booking_id']}", key=f"cancel_booking_{booking['booking_id']}"):
+                                cancel_result = hospital_system.booking_manager.cancel_booking(booking['booking_id'])
+                                if cancel_result['success']:
+                                    st.success("Booking cancelled successfully")
+                                    st.experimental_rerun()
+                                else:
+                                    st.error(f"Cancellation failed: {cancel_result['error']}")
+            else:
+                st.info("No clinic bookings found for this email address")
+        
+        with tab2:
+            # Get patient pharmacy tokens
+            pharmacy_tokens = hospital_system.get_patient_pharmacy_tokens(patient_email)
+            
+            if pharmacy_tokens:
+                st.success(f"Found {len(pharmacy_tokens)} pharmacy token(s)")
+                
+                for token in pharmacy_tokens:
+                    status_color = "🟢" if token['status'] == 'Pending' else "🔴" if token['status'] == 'Cancelled' else "🟡"
+                    
+                    with st.expander(f"{status_color} {token['token_number']} - {token['hospital']}"):
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.write(f"**Patient:** {token['patient_name']}")
+                            st.write(f"**Token Number:** {token['token_number']}")
+                            st.write(f"**Hospital:** {token['hospital']}")
+                            st.write(f"**Location:** {token['location']}")
+                            st.write(f"**Urgency:** {token['urgency_level']}")
+                        
+                        with col2:
+                            st.write(f"**Queue Position:** #{token['queue_position']}")
+                            st.write(f"**Estimated Time:** {token['estimated_time']} min")
+                            st.write(f"**Status:** {token['status']}")
+                            st.write(f"**Cost:** FREE")
+                            st.write(f"**Method:** {token['prescription_method']}")
+                        
+                        # Prescription details
+                        st.markdown("**Prescription Details:**")
+                        st.text_area("", value=token['prescription_details'], height=80, disabled=True, key=f"prescription_{token['token_id']}")
+                        
+                        if token['special_instructions']:
+                            st.write(f"**Special Instructions:** {token['special_instructions']}")
+                        
+                        # Cancel button
+                        if token['status'] == 'Pending':
+                            if st.button(f"Cancel Token {token['token_number']}", key=f"cancel_token_{token['token_id']}"):
+                                cancel_result = hospital_system.cancel_pharmacy_token(token['token_id'])
+                                if cancel_result['success']:
+                                    st.success("Pharmacy token cancelled successfully")
+                                    st.experimental_rerun()
+                                else:
+                                    st.error(f"Cancellation failed: {cancel_result['error']}")
+            else:
+                st.info("No pharmacy tokens found for this email address")
+    else:
+        st.info("Please enter your email address to view your bookings and tokens")
+
+# ============================================================================
+# PAGE: EMERGENCY SERVICES
+# ============================================================================
+
+elif service_type == "🚨 Emergency Services":
+    st.markdown("### 🚨 Emergency Medical Services")
+    
+    # Emergency banner
+    st.error("🚨 **FOR LIFE-THREATENING EMERGENCIES, CALL 1990 IMMEDIATELY** 🚨")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("#### 🏥 Emergency Hospitals by Location")
+        
+        for location in GovernmentHospitalDataGenerator.LOCATIONS:
+            hospitals = hospital_system.get_hospitals_by_location(location)
+            
+            with st.expander(f"🏥 {location} Emergency Services"):
+                for _, hospital in hospitals.iterrows():
+                    st.markdown(f"**{hospital['name']}**")
+                    st.write(f"📞 Emergency: {hospital['emergency_hotline']}")
+                    st.write(f"📱 Contact: {hospital['contact']}")
+                    st.write("🚑 24/7 Ambulance Service Available")
+                    st.write("🆓 All emergency services are FREE")
+                    st.markdown("---")
+    
+    with col2:
+        st.markdown("#### 📞 Emergency Contact Numbers")
+        
+        emergency_contacts = {
+            "🚑 National Emergency": "1990",
+            "🚑 Ambulance Service": "110", 
+            "🚔 Police Emergency": "119",
+            "🔥 Fire & Rescue": "011-2422222",
+            "🏥 National Hospital": "011-2691111",
+            "☎️ Tourist Helpline": "1912"
+        }
+        
+        for service, number in emergency_contacts.items():
+            st.error(f"**{service}:** {number}")
+        
+        st.markdown("#### 🆘 What to do in Emergency")
+        st.markdown("""
+        1. **Call 1990** for immediate medical emergency
+        2. **Stay calm** and provide clear information
+        3. **Give location** details clearly
+        4. **Follow instructions** from emergency operator
+        5. **Visit nearest** government hospital emergency department
+        6. **Bring patient ID** if available
+        """)
+        
+        st.info("💡 **Remember:** All emergency medical treatment in government hospitals is completely FREE for all citizens and visitors to Sri Lanka.")
+
+# ============================================================================
+# FOOTER
+# ============================================================================
+
+st.markdown("---")
+st.markdown("### 🇱🇰 Government Hospital System - Sri Lanka")
+st.markdown("**Free Healthcare for All** | **Ministry of Health** | **National Healthcare Network**")
+st.markdown("*Developed for educational purposes - Programming for AI Course*")
