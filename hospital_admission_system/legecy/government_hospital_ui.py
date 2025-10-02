@@ -15,7 +15,7 @@ warnings.filterwarnings('ignore')
 
 # Import the government hospital backend system
 try:
-    from government_hospital_backend import (GovernmentHospitalSystem, GovernmentHospitalDataGenerator, 
+    from hospital_admission_system.legecy.government_hospital_backend import (GovernmentHospitalSystem, GovernmentHospitalDataGenerator, 
                                            ClinicBooking, LabTestBooking, GovernmentHospitalBookingManager)
 except ImportError:
     st.error("❌ Could not import government hospital backend. Please ensure government_hospital_backend.py is in the same directory.")
