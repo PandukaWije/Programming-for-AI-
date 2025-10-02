@@ -11,6 +11,7 @@ import seaborn as sns
 from datetime import datetime, timedelta
 import random
 import warnings
+import re
 warnings.filterwarnings('ignore')
 
 # Import the complete backend system
@@ -89,6 +90,40 @@ class SimpleReservationManager:
             return {'success': True}
         except Exception as e:
             return {'success': False, 'error': str(e)}
+
+# ============================================================================
+# VALIDATION FUNCTIONS - REGEX PATTERNS
+# ============================================================================
+
+def validate_email(email):
+    """Validate email using regex pattern"""
+    email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+    return re.match(email_pattern, email) is not None
+
+def validate_phone(phone):
+    """Validate Sri Lankan phone numbers using regex"""
+    # Sri Lankan phone patterns:
+    # +94-XX-XXXXXXX or +94XXXXXXXXX
+    # 0XX-XXXXXXX or 0XXXXXXXXX
+    # XX-XXXXXXX or XXXXXXXXX
+    phone_patterns = [
+        r'^\+94-?[0-9]{2}-?[0-9]{7}$',  # +94-XX-XXXXXXX or +94XXXXXXXXX
+        r'^0[0-9]{2}-?[0-9]{7}$',       # 0XX-XXXXXXX or 0XXXXXXXXX
+        r'^[0-9]{2}-?[0-9]{7}$',        # XX-XXXXXXX or XXXXXXXXX
+        r'^\+94[0-9]{9}$',              # +94XXXXXXXXX
+        r'^0[0-9]{9}$'                  # 0XXXXXXXXX
+    ]
+    
+    return any(re.match(pattern, phone.replace(' ', '')) for pattern in phone_patterns)
+
+def validate_name(name):
+    """Validate name using regex - only letters, spaces, and common punctuation"""
+    name_pattern = r'^[a-zA-Z\s\.\'\-]{2,50}$'
+    return re.match(name_pattern, name) is not None
+
+def show_validation_error(field_name, message):
+    """Show validation error message"""
+    st.error(f"❌ {field_name}: {message}")
 
 # ============================================================================
 # BACKEND CLASSES (Simplified version - use the full backend in production)
@@ -826,8 +861,23 @@ elif page == "📝 Make Reservation":
         customer_email = st.text_input("Email Address*", placeholder="your.email@example.com")
     
     with col2:
-        customer_phone = st.text_input("Phone Number*", placeholder="+94-XXX-XXXXXXX")
+        customer_phone = st.text_input("Phone Number*", placeholder="+94-XXX-XXXXXXX or 0XX-XXXXXXX")
         number_of_people = st.number_input("Number of People*", min_value=1, max_value=20, value=2)
+    
+    # Real-time validation feedback
+    validation_errors = []
+    
+    if customer_name and not validate_name(customer_name):
+        show_validation_error("Full Name", "Please enter a valid name (only letters, spaces, dots, apostrophes, and hyphens allowed)")
+        validation_errors.append("name")
+    
+    if customer_email and not validate_email(customer_email):
+        show_validation_error("Email", "Please enter a valid email address (example: user@domain.com)")
+        validation_errors.append("email")
+    
+    if customer_phone and not validate_phone(customer_phone):
+        show_validation_error("Phone Number", "Please enter a valid Sri Lankan phone number (+94-XX-XXXXXXX, 0XX-XXXXXXX, or similar format)")
+        validation_errors.append("phone")
     
     # Entity selection based on type
     st.markdown("---")
@@ -888,18 +938,29 @@ elif page == "📝 Make Reservation":
             
             # Make reservation button
             if st.button("🎉 Confirm Reservation", type="primary"):
-                if customer_name and customer_email and customer_phone:
+                # Validate all required fields and formats
+                if not customer_name or not customer_email or not customer_phone:
+                    st.warning("Please fill in all required fields (marked with *)")
+                elif validation_errors:
+                    st.error("Please fix the validation errors above before proceeding.")
+                elif not validate_name(customer_name):
+                    show_validation_error("Full Name", "Invalid name format")
+                elif not validate_email(customer_email):
+                    show_validation_error("Email", "Invalid email format")
+                elif not validate_phone(customer_phone):
+                    show_validation_error("Phone Number", "Invalid phone number format")
+                else:
                     reservation_data = {
                         'type': 'Restaurant',
-                        'name': customer_name,
-                        'email': customer_email,
-                        'phone': customer_phone,
+                        'name': customer_name.strip(),
+                        'email': customer_email.strip().lower(),
+                        'phone': customer_phone.strip(),
                         'people': number_of_people,
                         'restaurant': restaurant_info['name'],
                         'location': selected_location,
                         'date': str(reservation_date),
                         'time': str(reservation_time),
-                        'requests': special_requests,
+                        'requests': special_requests.strip(),
                         'estimated_cost': estimated_cost
                     }
                     
@@ -907,24 +968,25 @@ elif page == "📝 Make Reservation":
                     
                     if result['success']:
                         st.success(f"✅ Reservation confirmed! Your booking ID is: {result['id']}")
-                        st.info(f"📧 You can find your booking later using email: {customer_email}")
+                        st.info(f"📧 You can find your booking later using email: {customer_email.strip().lower()}")
                         st.balloons()
                         
                         # Show booking summary
                         with st.expander("📋 Booking Summary", expanded=True):
                             st.write(f"**Booking ID:** {result['id']}")
+                            st.write(f"**Customer:** {customer_name.strip()}")
+                            st.write(f"**Email:** {customer_email.strip().lower()}")
+                            st.write(f"**Phone:** {customer_phone.strip()}")
                             st.write(f"**Restaurant:** {restaurant_info['name']}")
                             st.write(f"**Location:** {selected_location}")
                             st.write(f"**Date:** {reservation_date}")
                             st.write(f"**Time:** {reservation_time}")
                             st.write(f"**Party Size:** {number_of_people} people")
                             st.write(f"**Estimated Cost:** LKR {estimated_cost:,}")
-                            if special_requests:
-                                st.write(f"**Special Requests:** {special_requests}")
+                            if special_requests.strip():
+                                st.write(f"**Special Requests:** {special_requests.strip()}")
                     else:
                         st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
-                else:
-                    st.warning("Please fill in all required fields (marked with *)")
     
     elif reservation_type == "🏨 Hotel":
         st.header("🏨 Hotel Reservation")
@@ -993,13 +1055,24 @@ elif page == "📝 Make Reservation":
                 st.info(f"💰 **Total Cost:** LKR {total_cost:,} ({nights} nights × {number_of_rooms} rooms)")
                 
                 # Make reservation button
-                if st.button("🎉 Confirm Reservation", type="primary"):
-                    if customer_name and customer_email and customer_phone:
+                if st.button("🎉 Confirm Reservation", type="primary", key="hotel_confirm"):
+                    # Validate all required fields and formats
+                    if not customer_name or not customer_email or not customer_phone:
+                        st.warning("Please fill in all required fields (marked with *)")
+                    elif validation_errors:
+                        st.error("Please fix the validation errors above before proceeding.")
+                    elif not validate_name(customer_name):
+                        show_validation_error("Full Name", "Invalid name format")
+                    elif not validate_email(customer_email):
+                        show_validation_error("Email", "Invalid email format")
+                    elif not validate_phone(customer_phone):
+                        show_validation_error("Phone Number", "Invalid phone number format")
+                    else:
                         reservation_data = {
                             'type': 'Hotel',
-                            'name': customer_name,
-                            'email': customer_email,
-                            'phone': customer_phone,
+                            'name': customer_name.strip(),
+                            'email': customer_email.strip().lower(),
+                            'phone': customer_phone.strip(),
                             'people': number_of_people,
                             'hotel': hotel_info['name'],
                             'location': selected_location,
@@ -1008,7 +1081,7 @@ elif page == "📝 Make Reservation":
                             'nights': nights,
                             'room_type': room_type,
                             'rooms': number_of_rooms,
-                            'requests': special_requests,
+                            'requests': special_requests.strip(),
                             'total_cost': total_cost
                         }
                         
@@ -1016,12 +1089,15 @@ elif page == "📝 Make Reservation":
                         
                         if result['success']:
                             st.success(f"✅ Hotel reservation confirmed! Your booking ID is: {result['id']}")
-                            st.info(f"📧 You can find your booking later using email: {customer_email}")
+                            st.info(f"📧 You can find your booking later using email: {customer_email.strip().lower()}")
                             st.balloons()
                             
                             # Show booking summary
                             with st.expander("📋 Booking Summary", expanded=True):
                                 st.write(f"**Booking ID:** {result['id']}")
+                                st.write(f"**Customer:** {customer_name.strip()}")
+                                st.write(f"**Email:** {customer_email.strip().lower()}")
+                                st.write(f"**Phone:** {customer_phone.strip()}")
                                 st.write(f"**Hotel:** {hotel_info['name']}")
                                 st.write(f"**Location:** {selected_location}")
                                 st.write(f"**Check-in:** {check_in_date}")
@@ -1030,12 +1106,10 @@ elif page == "📝 Make Reservation":
                                 st.write(f"**Guests:** {number_of_people} people")
                                 st.write(f"**Rooms:** {number_of_rooms} × {room_type}")
                                 st.write(f"**Total Cost:** LKR {total_cost:,}")
-                                if special_requests:
-                                    st.write(f"**Special Requests:** {special_requests}")
+                                if special_requests.strip():
+                                    st.write(f"**Special Requests:** {special_requests.strip()}")
                         else:
                             st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
-                    else:
-                        st.warning("Please fill in all required fields (marked with *)")
             else:
                 st.error("Check-out date must be after check-in date")
     
@@ -1101,19 +1175,30 @@ elif page == "📝 Make Reservation":
                 st.info(f"💰 **Total Cost:** LKR {total_cost:,}")
             
             # Make reservation button
-            if st.button("🎉 Confirm Booking", type="primary"):
-                if customer_name and customer_email and customer_phone:
+            if st.button("🎉 Confirm Booking", type="primary", key="attraction_confirm"):
+                # Validate all required fields and formats
+                if not customer_name or not customer_email or not customer_phone:
+                    st.warning("Please fill in all required fields (marked with *)")
+                elif validation_errors:
+                    st.error("Please fix the validation errors above before proceeding.")
+                elif not validate_name(customer_name):
+                    show_validation_error("Full Name", "Invalid name format")
+                elif not validate_email(customer_email):
+                    show_validation_error("Email", "Invalid email format")
+                elif not validate_phone(customer_phone):
+                    show_validation_error("Phone Number", "Invalid phone number format")
+                else:
                     reservation_data = {
                         'type': 'Attraction',
-                        'name': customer_name,
-                        'email': customer_email,
-                        'phone': customer_phone,
+                        'name': customer_name.strip(),
+                        'email': customer_email.strip().lower(),
+                        'phone': customer_phone.strip(),
                         'people': number_of_people,
                         'attraction': attraction_info['name'],
                         'location': selected_location,
                         'date': str(visit_date),
                         'time': visit_time,
-                        'requests': special_requests,
+                        'requests': special_requests.strip(),
                         'total_cost': total_cost
                     }
                     
@@ -1121,12 +1206,15 @@ elif page == "📝 Make Reservation":
                     
                     if result['success']:
                         st.success(f"✅ Attraction booking confirmed! Your booking ID is: {result['id']}")
-                        st.info(f"📧 You can find your booking later using email: {customer_email}")
+                        st.info(f"📧 You can find your booking later using email: {customer_email.strip().lower()}")
                         st.balloons()
                         
                         # Show booking summary
                         with st.expander("📋 Booking Summary", expanded=True):
                             st.write(f"**Booking ID:** {result['id']}")
+                            st.write(f"**Customer:** {customer_name.strip()}")
+                            st.write(f"**Email:** {customer_email.strip().lower()}")
+                            st.write(f"**Phone:** {customer_phone.strip()}")
                             st.write(f"**Attraction:** {attraction_info['name']}")
                             st.write(f"**Location:** {selected_location}")
                             st.write(f"**Visit Date:** {visit_date}")
@@ -1134,12 +1222,10 @@ elif page == "📝 Make Reservation":
                             st.write(f"**Party Size:** {number_of_people} people")
                             cost_text = "Free Entry!" if total_cost == 0 else f"LKR {total_cost:,}"
                             st.write(f"**Total Cost:** {cost_text}")
-                            if special_requests:
-                                st.write(f"**Special Requests:** {special_requests}")
+                            if special_requests.strip():
+                                st.write(f"**Special Requests:** {special_requests.strip()}")
                     else:
                         st.error(f"❌ Error making reservation: {result.get('error', 'Unknown error')}")
-                else:
-                    st.warning("Please fill in all required fields (marked with *)")
 
 # ============================================================================
 # PAGE: MY BOOKINGS
