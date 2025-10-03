@@ -415,49 +415,31 @@ class SimpleBookingManager:
         try:
             all_data = []
             
-            print(f"Debug: Current working directory: {os.getcwd()}")
-            print(f"Debug: Bookings file path: {self.bookings_file}")
-            print(f"Debug: Pharmacy tokens file path: {self.pharmacy_tokens_file}")
-            print(f"Debug: Lab tests file path: {self.lab_tests_file}")
-            
             # Get clinic bookings
             if os.path.exists(self.bookings_file):
-                print(f"Debug: Loading clinic bookings from {self.bookings_file}")
                 with open(self.bookings_file, 'r', encoding='utf-8') as f:
                     clinic_bookings = json.load(f)
-                print(f"Debug: Loaded {len(clinic_bookings)} clinic bookings")
                 for booking in clinic_bookings:
                     booking['service_type'] = 'Clinic Booking'
                     all_data.append(booking)
-            else:
-                print(f"Debug: Clinic bookings file not found: {self.bookings_file}")
             
             # Get pharmacy tokens
             if os.path.exists(self.pharmacy_tokens_file):
-                print(f"Debug: Loading pharmacy tokens from {self.pharmacy_tokens_file}")
                 with open(self.pharmacy_tokens_file, 'r', encoding='utf-8') as f:
                     pharmacy_tokens = json.load(f)
-                print(f"Debug: Loaded {len(pharmacy_tokens)} pharmacy tokens")
                 for token in pharmacy_tokens:
                     token['service_type'] = 'Pharmacy Token'
                     token['booking_time'] = token.get('created_time', datetime.now().isoformat())
                     all_data.append(token)
-            else:
-                print(f"Debug: Pharmacy tokens file not found: {self.pharmacy_tokens_file}")
             
             # Get lab tests
             if os.path.exists(self.lab_tests_file):
-                print(f"Debug: Loading lab tests from {self.lab_tests_file}")
                 with open(self.lab_tests_file, 'r', encoding='utf-8') as f:
                     lab_tests = json.load(f)
-                print(f"Debug: Loaded {len(lab_tests)} lab tests")
                 for lab_test in lab_tests:
                     lab_test['service_type'] = 'Lab Test'
                     all_data.append(lab_test)
-            else:
-                print(f"Debug: Lab tests file not found: {self.lab_tests_file}")
             
-            print(f"Debug: Total records loaded: {len(all_data)}")
             return pd.DataFrame(all_data)
         except Exception as e:
             print(f"Error loading booking data: {e}")
@@ -480,11 +462,6 @@ class SimpleBookingManager:
 def analyze_booking_trends(booking_manager):
     """Analyze booking trends and patterns"""
     df = booking_manager.get_all_bookings_data()
-    
-    print(f"Debug: DataFrame shape: {df.shape}")
-    print(f"Debug: DataFrame columns: {df.columns.tolist()}")
-    if not df.empty:
-        print(f"Debug: Sample data: {df.head()}")
     
     if df.empty:
         return None
@@ -1902,13 +1879,6 @@ elif service_type == "📊 Analytics Dashboard":
         
         # Get booking trends data
         trends_data = analyze_booking_trends(st.session_state.booking_manager)
-        
-        # Debug information
-        st.write(f"Debug: trends_data type: {type(trends_data)}")
-        if trends_data:
-            st.write(f"Debug: trends_data keys: {trends_data.keys() if isinstance(trends_data, dict) else 'Not a dict'}")
-            if isinstance(trends_data, dict) and 'total_bookings' in trends_data:
-                st.write(f"Debug: total_bookings: {trends_data['total_bookings']}")
         
         if trends_data and isinstance(trends_data, dict) and trends_data.get('total_bookings', 0) > 0:
             # Overview metrics
