@@ -1,4 +1,29 @@
-patient_name,patient_email,patient_phone,patient_age,total_appointments,total_spent,last_visit,medical_history,total_bookings,location_preference
-John Doe,john.doe@email.com,+94-77-1234567,35,1.0,3180.0,2025-10-04,,,
-Kumari Perera,kumari.perera@email.com,+94-71-1234567,45,,,2025-10-04,,1.0,Colombo
-dsadsadasdsadsa,psachethana@gmail.com,57575757,27,,,2025-10-02,,1.0,Colombo
+patient_name,patient_email,patient_phone,patient_age,total_bookings,last_visit,location_preference
+Nimal Perera,nimal.perera@email.com,+94-77-1234567,45,3,2025-10-01,Colombo
+Sita Fernando,sita.fernando@email.com,+94-71-9876543,32,2,2025-09-30,Kandy
+Kamal Silva,kamal.silva@email.com,+94-76-5432109,28,1,2025-10-01,Galle
+Priya Jayawardena,priya.j@email.com,+94-78-1122334,55,2,2025-09-29,Kurunegala
+Ravi Mendis,ravi.mendis@email.com,+94-75-9988776,41,1,2025-10-02,Anuradhapura
+Kumari Rathnayake,kumari.r@email.com,+94-77-6655443,38,1,2025-09-28,Jaffna
+Sunil Wickramasinghe,sunil.w@email.com,+94-71-4433221,62,2,2025-10-01,Batticaloa
+Anoma Gunasekara,anoma.g@email.com,+94-76-7788990,29,1,2025-09-30,Matara
+Thilak Amarasinghe,thilak.a@email.com,+94-78-5566778,49,1,2025-09-29,Colombo
+Manjula de Silva,manjula.ds@email.com,+94-75-3344556,36,2,2025-10-02,Kandy
+Shanti Wijeratne,shanti.w@email.com,+94-77-2233445,51,1,2025-09-30,Colombo
+Rohan Jayasuriya,rohan.j@email.com,+94-76-8899001,33,1,2025-10-01,Kandy
+Aruna Wickremasinghe,aruna.w@email.com,+94-77-1122334,42,2,2025-10-01,Colombo
+Lakmal Fernando,lakmal.f@email.com,+94-71-5566778,38,1,2025-10-01,Kandy
+Madhavi Perera,madhavi.p@email.com,+94-76-9988776,29,1,2025-09-30,Galle
+Chaminda Silva,chaminda.s@email.com,+94-78-3344556,55,1,2025-10-02,Kurunegala
+Niluka Bandara,niluka.b@email.com,+94-75-7788990,46,2,2025-10-02,Anuradhapura
+Wasantha Gunasekara,wasantha.g@email.com,+94-77-4455667,33,1,2025-09-29,Jaffna
+Dinesh Rajapakse,dinesh.r@email.com,+94-71-2233445,52,2,2025-10-01,Colombo
+Sandya Wickremasinghe,sandya.w@email.com,+94-76-8899001,34,1,2025-10-01,Kandy
+Chatura Mendis,chatura.m@email.com,+94-78-5566778,28,1,2025-09-30,Galle
+Mahinda Gunasekara,mahinda.g@email.com,+94-75-3344556,61,2,2025-10-02,Kurunegala
+Nayani Silva,nayani.s@email.com,+94-77-6677889,25,1,2025-09-29,Anuradhapura
+Ruwan Jayasinghe,ruwan.j@email.com,+94-76-1122334,45,1,2025-10-01,Jaffna
+Kanthi Wijeratne,kanthi.w@email.com,+94-71-9988776,39,1,2025-09-30,Batticaloa
+Samanthi Perera,samanthi.p@email.com,+94-78-4455667,42,1,2025-10-02,Matara
+Kalpana Jayasuriya,kalpana.j@email.com,+94-76-2233445,58,1,2025-10-01,Batticaloa
+Roshan Mendis,roshan.m@email.com,+94-78-6677889,31,1,2025-09-30,Matara
