@@ -409,6 +409,117 @@ class SimpleBookingManager:
             return {'success': False, 'error': 'Lab test booking not found'}
         except Exception as e:
             return {'success': False, 'error': str(e)}
+    
+    def get_all_bookings_data(self):
+        """Get all bookings data for analytics"""
+        try:
+            all_data = []
+            
+            # Get clinic bookings
+            with open(self.bookings_file, 'r') as f:
+                clinic_bookings = json.load(f)
+            for booking in clinic_bookings:
+                booking['service_type'] = 'Clinic Booking'
+                all_data.append(booking)
+            
+            # Get pharmacy tokens
+            with open(self.pharmacy_tokens_file, 'r') as f:
+                pharmacy_tokens = json.load(f)
+            for token in pharmacy_tokens:
+                token['service_type'] = 'Pharmacy Token'
+                token['booking_time'] = token.get('created_time', datetime.now().isoformat())
+                all_data.append(token)
+            
+            # Get lab tests
+            with open(self.lab_tests_file, 'r') as f:
+                lab_tests = json.load(f)
+            for lab_test in lab_tests:
+                lab_test['service_type'] = 'Lab Test'
+                all_data.append(lab_test)
+            
+            return pd.DataFrame(all_data)
+        except Exception as e:
+            return pd.DataFrame()
+    
+    def get_patients_data(self):
+        """Get patients data for geographic analysis"""
+        try:
+            if os.path.exists(self.patients_file):
+                return pd.read_csv(self.patients_file)
+            else:
+                return pd.DataFrame()
+        except Exception:
+            return pd.DataFrame()
+
+# ============================================================================
+# ANALYTICS FUNCTIONS
+# ============================================================================
+
+def analyze_booking_trends(booking_manager):
+    """Analyze booking trends and patterns"""
+    df = booking_manager.get_all_bookings_data()
+    
+    if df.empty:
+        return None, None, None
+    
+    # Convert booking_time to datetime
+    df['booking_datetime'] = pd.to_datetime(df['booking_time'], errors='coerce')
+    df['booking_date'] = df['booking_datetime'].dt.date
+    df['booking_hour'] = df['booking_datetime'].dt.hour
+    df['booking_day_name'] = df['booking_datetime'].dt.day_name()
+    df['booking_month'] = df['booking_datetime'].dt.to_period('M')
+    
+    # Daily trends
+    daily_trends = df.groupby(['booking_date', 'service_type']).size().reset_index(name='count')
+    
+    # Hourly patterns (peak hours)
+    hourly_patterns = df.groupby(['booking_hour', 'service_type']).size().reset_index(name='count')
+    
+    # Weekly patterns
+    weekly_patterns = df.groupby(['booking_day_name', 'service_type']).size().reset_index(name='count')
+    
+    # Monthly trends
+    monthly_trends = df.groupby(['booking_month', 'service_type']).size().reset_index(name='count')
+    
+    return {
+        'daily_trends': daily_trends,
+        'hourly_patterns': hourly_patterns,
+        'weekly_patterns': weekly_patterns,
+        'monthly_trends': monthly_trends,
+        'total_bookings': len(df),
+        'service_distribution': df['service_type'].value_counts().to_dict()
+    }
+
+def analyze_geographic_distribution(booking_manager):
+    """Analyze patient geographic distribution"""
+    # Get all bookings data
+    bookings_df = booking_manager.get_all_bookings_data()
+    patients_df = booking_manager.get_patients_data()
+    
+    if bookings_df.empty:
+        return None
+    
+    # Location-based analysis from bookings
+    location_bookings = bookings_df.groupby(['location', 'service_type']).size().reset_index(name='booking_count')
+    location_totals = bookings_df['location'].value_counts().reset_index()
+    location_totals.columns = ['location', 'total_bookings']
+    
+    # Patient distribution analysis
+    if not patients_df.empty and 'location_preference' in patients_df.columns:
+        patient_locations = patients_df['location_preference'].value_counts().reset_index()
+        patient_locations.columns = ['location', 'patient_count']
+    else:
+        patient_locations = pd.DataFrame()
+    
+    # Hospital utilization by location
+    hospital_utilization = bookings_df.groupby(['location', 'hospital']).size().reset_index(name='utilization_count')
+    
+    return {
+        'location_bookings': location_bookings,
+        'location_totals': location_totals,
+        'patient_locations': patient_locations,
+        'hospital_utilization': hospital_utilization
+    }
 
 # ============================================================================
 # DATA GENERATION SYSTEM
@@ -660,7 +771,7 @@ st.sidebar.markdown('<div class="government-badge">FREE HEALTHCARE</div>', unsaf
 # Service selection
 service_type = st.sidebar.radio(
     "Select Required Service:",
-    ["🏥 Explore Hospitals", "👨‍⚕️ Clinic Booking", "💊 Pharmacy Service", "🧪 Lab Tests", "📝 My Bookings", "🚨 Emergency Services"]
+    ["🏥 Explore Hospitals", "👨‍⚕️ Clinic Booking", "💊 Pharmacy Service", "🧪 Lab Tests", "📝 My Bookings", "📊 Analytics Dashboard", "🚨 Emergency Services"]
 )
 
 st.sidebar.markdown("---")
@@ -1750,6 +1861,358 @@ elif service_type == "📝 My Bookings":
                 st.info("No lab test bookings found for this email address")
     else:
         st.info("Please enter your email address to view your bookings and tokens")
+
+# PAGE: ANALYTICS DASHBOARD
+elif service_type == "📊 Analytics Dashboard":
+    st.markdown("### 📊 Government Hospital Analytics Dashboard")
+    st.markdown('<div class="free-service">📈 Real-time Analytics for Healthcare Management</div>', unsafe_allow_html=True)
+    
+    # Create tabs for different analytics
+    tab1, tab2 = st.tabs(["📈 Booking Trends Analysis", "🗺️ Geographic Distribution"])
+    
+    with tab1:
+        st.markdown("#### 📈 Booking Trends & Patterns Analysis")
+        
+        # Get booking trends data
+        trends_data = analyze_booking_trends(st.session_state.booking_manager)
+        
+        if trends_data and trends_data['total_bookings'] > 0:
+            # Overview metrics
+            col1, col2, col3, col4 = st.columns(4)
+            
+            with col1:
+                st.metric("Total Bookings", trends_data['total_bookings'])
+            
+            with col2:
+                clinic_bookings = trends_data['service_distribution'].get('Clinic Booking', 0)
+                st.metric("Clinic Appointments", clinic_bookings)
+            
+            with col3:
+                pharmacy_tokens = trends_data['service_distribution'].get('Pharmacy Token', 0)
+                st.metric("Pharmacy Tokens", pharmacy_tokens)
+            
+            with col4:
+                lab_tests = trends_data['service_distribution'].get('Lab Test', 0)
+                st.metric("Lab Tests", lab_tests)
+            
+            # Service Distribution Pie Chart
+            st.markdown("#### 🎯 Service Type Distribution")
+            fig, ax = plt.subplots(figsize=(10, 6))
+            
+            services = list(trends_data['service_distribution'].keys())
+            counts = list(trends_data['service_distribution'].values())
+            colors = ['#1f4e79', '#27ae60', '#e74c3c']
+            
+            ax.pie(counts, labels=services, autopct='%1.1f%%', colors=colors[:len(services)], startangle=90)
+            ax.set_title('Distribution of Government Hospital Services', fontsize=14, fontweight='bold')
+            st.pyplot(fig)
+            
+            # Peak Hours Analysis
+            st.markdown("#### ⏰ Peak Hours Analysis")
+            if not trends_data['hourly_patterns'].empty:
+                fig, ax = plt.subplots(figsize=(12, 6))
+                
+                # Pivot data for better visualization
+                hourly_pivot = trends_data['hourly_patterns'].pivot(index='booking_hour', columns='service_type', values='count').fillna(0)
+                
+                hourly_pivot.plot(kind='bar', ax=ax, color=['#1f4e79', '#27ae60', '#e74c3c'])
+                ax.set_title('Booking Patterns by Hour of Day', fontsize=14, fontweight='bold')
+                ax.set_xlabel('Hour of Day')
+                ax.set_ylabel('Number of Bookings')
+                ax.legend(title='Service Type')
+                ax.grid(True, alpha=0.3)
+                plt.xticks(rotation=0)
+                st.pyplot(fig)
+                
+                # Peak hours insights
+                total_hourly = trends_data['hourly_patterns'].groupby('booking_hour')['count'].sum()
+                peak_hour = total_hourly.idxmax()
+                peak_count = total_hourly.max()
+                
+                st.info(f"🔥 **Peak Hour:** {peak_hour}:00 with {peak_count} total bookings")
+            
+            # Weekly Patterns
+            st.markdown("#### 📅 Weekly Booking Patterns")
+            if not trends_data['weekly_patterns'].empty:
+                fig, ax = plt.subplots(figsize=(12, 6))
+                
+                # Define day order
+                day_order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+                weekly_pivot = trends_data['weekly_patterns'].pivot(index='booking_day_name', columns='service_type', values='count').fillna(0)
+                weekly_pivot = weekly_pivot.reindex(day_order, fill_value=0)
+                
+                weekly_pivot.plot(kind='bar', ax=ax, color=['#1f4e79', '#27ae60', '#e74c3c'])
+                ax.set_title('Booking Patterns by Day of Week', fontsize=14, fontweight='bold')
+                ax.set_xlabel('Day of Week')
+                ax.set_ylabel('Number of Bookings')
+                ax.legend(title='Service Type')
+                ax.grid(True, alpha=0.3)
+                plt.xticks(rotation=45)
+                st.pyplot(fig)
+                
+                # Weekly insights
+                total_weekly = trends_data['weekly_patterns'].groupby('booking_day_name')['count'].sum()
+                busiest_day = total_weekly.idxmax()
+                busiest_count = total_weekly.max()
+                
+                st.info(f"📈 **Busiest Day:** {busiest_day} with {busiest_count} total bookings")
+            
+            # Daily Trends (Recent)
+            st.markdown("#### 📊 Recent Daily Trends")
+            if not trends_data['daily_trends'].empty:
+                # Show last 30 days
+                recent_daily = trends_data['daily_trends'].copy()
+                recent_daily['booking_date'] = pd.to_datetime(recent_daily['booking_date'])
+                cutoff_date = datetime.now() - timedelta(days=30)
+                recent_daily = recent_daily[recent_daily['booking_date'] >= cutoff_date]
+                
+                if not recent_daily.empty:
+                    fig, ax = plt.subplots(figsize=(14, 6))
+                    
+                    for service in recent_daily['service_type'].unique():
+                        service_data = recent_daily[recent_daily['service_type'] == service]
+                        ax.plot(service_data['booking_date'], service_data['count'], 
+                               marker='o', label=service, linewidth=2)
+                    
+                    ax.set_title('Daily Booking Trends (Last 30 Days)', fontsize=14, fontweight='bold')
+                    ax.set_xlabel('Date')
+                    ax.set_ylabel('Number of Bookings')
+                    ax.legend(title='Service Type')
+                    ax.grid(True, alpha=0.3)
+                    plt.xticks(rotation=45)
+                    st.pyplot(fig)
+                
+                # Calculate average daily bookings
+                avg_daily = trends_data['daily_trends'].groupby('service_type')['count'].mean()
+                st.markdown("#### 📈 Average Daily Bookings by Service")
+                for service, avg in avg_daily.items():
+                    st.metric(f"{service}", f"{avg:.1f} per day")
+        
+        else:
+            st.info("📊 No booking data available yet. Start making bookings to see trends analysis!")
+            
+            # Show sample insights
+            st.markdown("#### 🔍 What You'll See Here:")
+            st.markdown("""
+            - **Peak Hours:** Identify busiest times of day for different services
+            - **Weekly Patterns:** Understand which days are most popular
+            - **Service Distribution:** See the breakdown of clinic vs pharmacy vs lab bookings
+            - **Trends Over Time:** Track booking patterns daily and monthly
+            - **Capacity Planning:** Data to help optimize resource allocation
+            """)
+    
+    with tab2:
+        st.markdown("#### 🗺️ Geographic Patient Distribution Analysis")
+        
+        # Get geographic data
+        geo_data = analyze_geographic_distribution(st.session_state.booking_manager)
+        
+        if geo_data and not geo_data['location_totals'].empty:
+            # Location overview
+            st.markdown("#### 🏥 Hospital Utilization by Location")
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                # Location-wise booking distribution
+                fig, ax = plt.subplots(figsize=(10, 8))
+                
+                locations = geo_data['location_totals']['location']
+                booking_counts = geo_data['location_totals']['total_bookings']
+                
+                bars = ax.bar(locations, booking_counts, color='#1f4e79', alpha=0.7)
+                ax.set_title('Total Bookings by Location', fontsize=14, fontweight='bold')
+                ax.set_xlabel('Location')
+                ax.set_ylabel('Number of Bookings')
+                ax.grid(True, alpha=0.3)
+                
+                # Add value labels on bars
+                for bar in bars:
+                    height = bar.get_height()
+                    ax.text(bar.get_x() + bar.get_width()/2., height + 0.5,
+                           f'{int(height)}', ha='center', va='bottom')
+                
+                plt.xticks(rotation=45, ha='right')
+                st.pyplot(fig)
+            
+            with col2:
+                # Service type distribution by location
+                if not geo_data['location_bookings'].empty:
+                    fig, ax = plt.subplots(figsize=(10, 8))
+                    
+                    # Create a pivot table for stacked bar chart
+                    location_service_pivot = geo_data['location_bookings'].pivot(
+                        index='location', columns='service_type', values='booking_count'
+                    ).fillna(0)
+                    
+                    location_service_pivot.plot(kind='bar', stacked=True, ax=ax, 
+                                              color=['#1f4e79', '#27ae60', '#e74c3c'])
+                    ax.set_title('Service Distribution by Location', fontsize=14, fontweight='bold')
+                    ax.set_xlabel('Location')
+                    ax.set_ylabel('Number of Bookings')
+                    ax.legend(title='Service Type', bbox_to_anchor=(1.05, 1), loc='upper left')
+                    ax.grid(True, alpha=0.3)
+                    plt.xticks(rotation=45, ha='right')
+                    st.pyplot(fig)
+            
+            # Detailed location metrics
+            st.markdown("#### 📊 Location Performance Metrics")
+            
+            # Calculate location statistics
+            location_stats = []
+            for _, row in geo_data['location_totals'].iterrows():
+                location = row['location']
+                total_bookings = row['total_bookings']
+                
+                # Get service breakdown for this location
+                location_services = geo_data['location_bookings'][
+                    geo_data['location_bookings']['location'] == location
+                ]
+                
+                clinic_count = location_services[
+                    location_services['service_type'] == 'Clinic Booking'
+                ]['booking_count'].sum() if not location_services.empty else 0
+                
+                pharmacy_count = location_services[
+                    location_services['service_type'] == 'Pharmacy Token'
+                ]['booking_count'].sum() if not location_services.empty else 0
+                
+                lab_count = location_services[
+                    location_services['service_type'] == 'Lab Test'
+                ]['booking_count'].sum() if not location_services.empty else 0
+                
+                location_stats.append({
+                    'Location': location,
+                    'Total Bookings': total_bookings,
+                    'Clinic Appointments': clinic_count,
+                    'Pharmacy Tokens': pharmacy_count,
+                    'Lab Tests': lab_count,
+                    'Utilization %': f"{(total_bookings / geo_data['location_totals']['total_bookings'].sum() * 100):.1f}%"
+                })
+            
+            stats_df = pd.DataFrame(location_stats)
+            st.dataframe(stats_df, use_container_width=True)
+            
+            # Hospital utilization details
+            if not geo_data['hospital_utilization'].empty:
+                st.markdown("#### 🏥 Individual Hospital Performance")
+                
+                # Create hospital utilization chart
+                fig, ax = plt.subplots(figsize=(14, 8))
+                
+                hospital_util = geo_data['hospital_utilization'].copy()
+                hospital_util['hospital_short'] = hospital_util['hospital'].str.replace(
+                    'Teaching Hospital |District General Hospital |Provincial General Hospital |Base Hospital ', 
+                    '', regex=True
+                )
+                
+                # Group by location and create grouped bar chart
+                locations = hospital_util['location'].unique()
+                colors = plt.cm.Set3(np.linspace(0, 1, len(locations)))
+                
+                x_pos = 0
+                x_labels = []
+                x_positions = []
+                location_labels_added = set()  # Track which location labels we've added
+                
+                for i, location in enumerate(locations):
+                    location_hospitals = hospital_util[hospital_util['location'] == location]
+                    
+                    for _, hospital in location_hospitals.iterrows():
+                        # Only add label for the first hospital of each location
+                        label = location if location not in location_labels_added else ""
+                        if location not in location_labels_added:
+                            location_labels_added.add(location)
+                        
+                        ax.bar(x_pos, hospital['utilization_count'], 
+                              color=colors[i], alpha=0.7, label=label)
+                        x_labels.append(hospital['hospital_short'])
+                        x_positions.append(x_pos)
+                        x_pos += 1
+                    
+                    x_pos += 0.5  # Add space between locations
+                
+                ax.set_title('Hospital Utilization Across All Locations', fontsize=14, fontweight='bold')
+                ax.set_xlabel('Hospital')
+                ax.set_ylabel('Number of Bookings')
+                ax.set_xticks(x_positions)
+                ax.set_xticklabels(x_labels, rotation=45, ha='right')
+                ax.grid(True, alpha=0.3)
+                ax.legend(title='Location')
+                
+                st.pyplot(fig)
+            
+            # Geographic insights
+            st.markdown("#### 🎯 Geographic Insights")
+            
+            top_location = geo_data['location_totals'].iloc[0]
+            total_all_bookings = geo_data['location_totals']['total_bookings'].sum()
+            
+            col1, col2, col3 = st.columns(3)
+            
+            with col1:
+                st.metric(
+                    "Most Popular Location", 
+                    top_location['location'],
+                    f"{top_location['total_bookings']} bookings"
+                )
+            
+            with col2:
+                avg_per_location = geo_data['location_totals']['total_bookings'].mean()
+                st.metric(
+                    "Average per Location", 
+                    f"{avg_per_location:.1f}",
+                    "bookings"
+                )
+            
+            with col3:
+                location_coverage = len(geo_data['location_totals'])
+                st.metric(
+                    "Locations Served", 
+                    location_coverage,
+                    f"out of {len(GovernmentHospitalDataGenerator.LOCATIONS)}"
+                )
+            
+            # Distribution efficiency
+            st.markdown("#### 📈 Distribution Efficiency Analysis")
+            
+            efficiency_data = []
+            for _, row in geo_data['location_totals'].iterrows():
+                location = row['location']
+                bookings = row['total_bookings']
+                
+                # Get number of hospitals in this location
+                hospitals_in_location = len(st.session_state.hospital_data['hospitals'][
+                    st.session_state.hospital_data['hospitals']['location'] == location
+                ])
+                
+                efficiency = bookings / hospitals_in_location if hospitals_in_location > 0 else 0
+                
+                efficiency_data.append({
+                    'Location': location,
+                    'Hospitals': hospitals_in_location,
+                    'Total Bookings': bookings,
+                    'Bookings per Hospital': f"{efficiency:.1f}",
+                    'Efficiency Score': f"{(efficiency / avg_per_location * 100):.0f}%" if avg_per_location > 0 else "0%"
+                })
+            
+            efficiency_df = pd.DataFrame(efficiency_data)
+            st.dataframe(efficiency_df, use_container_width=True)
+            
+            st.info("💡 **Efficiency Score** shows how well each location utilizes its hospital resources compared to the average.")
+        
+        else:
+            st.info("🗺️ No geographic data available yet. Start making bookings to see distribution analysis!")
+            
+            # Show sample insights
+            st.markdown("#### 🔍 What You'll See Here:")
+            st.markdown("""
+            - **Location Performance:** Compare booking volumes across different cities
+            - **Hospital Utilization:** See which hospitals are most/least utilized
+            - **Service Distribution:** Understand service preferences by location
+            - **Efficiency Metrics:** Identify underutilized resources
+            - **Geographic Coverage:** Track service reach across Sri Lanka
+            """)
 
 # PAGE: EMERGENCY SERVICES
 elif service_type == "🚨 Emergency Services":
