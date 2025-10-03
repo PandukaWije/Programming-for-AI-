@@ -21,7 +21,7 @@ warnings.filterwarnings('ignore')
 
 # Set style for better visualizations
 sns.set_style("whitegrid")
-plt.rcParams['figure.figsize'] = (10, 6)
+plt.rcParams['figure.figsize'] = (6, 3)
 
 # ============================================================================
 # STREAMLIT APP CONFIGURATION
@@ -873,7 +873,7 @@ if service_type == "🏥 Explore Hospitals":
     # Create hospital category chart
     category_counts = st.session_state.hospital_data['hospitals'].groupby('category').size().reset_index(name='count')
     
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 3))
     
     # Category distribution
     ax1.pie(category_counts['count'], labels=category_counts['category'], autopct='%1.1f%%', 
@@ -1901,7 +1901,7 @@ elif service_type == "📊 Analytics Dashboard":
             
             # Service Distribution Pie Chart
             st.markdown("#### 🎯 Service Type Distribution")
-            fig, ax = plt.subplots(figsize=(10, 6))
+            fig, ax = plt.subplots(figsize=(5, 3))
             
             services = list(trends_data['service_distribution'].keys())
             counts = list(trends_data['service_distribution'].values())
@@ -1914,7 +1914,7 @@ elif service_type == "📊 Analytics Dashboard":
             # Peak Hours Analysis
             st.markdown("#### ⏰ Peak Hours Analysis")
             if not trends_data['hourly_patterns'].empty:
-                fig, ax = plt.subplots(figsize=(12, 6))
+                fig, ax = plt.subplots(figsize=(8, 3))
                 
                 # Pivot data for better visualization
                 hourly_pivot = trends_data['hourly_patterns'].pivot(index='booking_hour', columns='service_type', values='count').fillna(0)
@@ -1938,7 +1938,7 @@ elif service_type == "📊 Analytics Dashboard":
             # Weekly Patterns
             st.markdown("#### 📅 Weekly Booking Patterns")
             if not trends_data['weekly_patterns'].empty:
-                fig, ax = plt.subplots(figsize=(12, 6))
+                fig, ax = plt.subplots(figsize=(8, 3))
                 
                 # Define day order
                 day_order = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -2019,7 +2019,7 @@ elif service_type == "📊 Analytics Dashboard":
             
             with col1:
                 # Location-wise booking distribution
-                fig, ax = plt.subplots(figsize=(10, 8))
+                fig, ax = plt.subplots(figsize=(6, 4))
                 
                 locations = geo_data['location_totals']['location']
                 booking_counts = geo_data['location_totals']['total_bookings']
@@ -2102,7 +2102,7 @@ elif service_type == "📊 Analytics Dashboard":
                 st.markdown("#### 🏥 Individual Hospital Performance")
                 
                 # Create hospital utilization chart
-                fig, ax = plt.subplots(figsize=(14, 8))
+                fig, ax = plt.subplots(figsize=(10, 4))
                 
                 hospital_util = geo_data['hospital_utilization'].copy()
                 hospital_util['hospital_short'] = hospital_util['hospital'].str.replace(
