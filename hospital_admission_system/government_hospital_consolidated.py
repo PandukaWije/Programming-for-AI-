@@ -938,6 +938,34 @@ elif service_type == "💊 Pharmacy Service":
     st.markdown("### 💊 Government Hospital Pharmacy Service")
     st.markdown('<div class="free-service">All essential medications are FREE in government hospitals</div>', unsafe_allow_html=True)
     
+    # Location and Hospital selection outside form for dynamic updates
+    st.markdown("#### Hospital Selection")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        pharmacy_location = st.selectbox(
+            "Hospital Location *", 
+            GovernmentHospitalDataGenerator.LOCATIONS, 
+            key="pharmacy_location_select_main"
+        )
+    
+    with col2:
+        # Get hospitals for selected location
+        hospitals_in_location = st.session_state.hospital_data['hospitals'][
+            st.session_state.hospital_data['hospitals']['location'] == pharmacy_location
+        ]
+        hospital_options = [row['name'] for _, row in hospitals_in_location.iterrows()]
+        
+        if hospital_options:
+            selected_hospital = st.selectbox(
+                "Select Hospital *", 
+                hospital_options, 
+                key="pharmacy_hospital_select_main"
+            )
+        else:
+            st.error(f"No hospitals found in {pharmacy_location}")
+            selected_hospital = None
+    
     # Pharmacy token generation form
     with st.form("pharmacy_token_form"):
         st.markdown("#### Patient Information")
@@ -969,25 +997,31 @@ elif service_type == "💊 Pharmacy Service":
         col1, col2 = st.columns(2)
         
         with col1:
-            # Location selection
-            pharmacy_location = st.selectbox("Hospital Location *", GovernmentHospitalDataGenerator.LOCATIONS)
+            # Display selected location and hospital (read-only in form)
+            st.info(f"**Selected Location:** {pharmacy_location}")
+            st.info(f"**Selected Hospital:** {selected_hospital if selected_hospital else 'None selected'}")
             
             # Prescription input method
             prescription_method = st.radio(
                 "Prescription Input Method *",
-                ["📝 Text Input", "📋 Medicine Selection"]
+                ["📝 Text Input", "📋 Medicine Selection"],
+                key="pharmacy_prescription_method"
             )
         
         with col2:
-            # Get hospitals for selected location
-            hospitals_in_location = st.session_state.hospital_data['hospitals'][
-                st.session_state.hospital_data['hospitals']['location'] == pharmacy_location
-            ]
-            hospital_options = {row['name']: row['name'] for _, row in hospitals_in_location.iterrows()}
-            selected_hospital = st.selectbox("Select Hospital *", list(hospital_options.keys()))
+            # Get doctors for selected hospital and location (use values from outside form)
+            available_doctors = st.session_state.hospital_data['doctors'][
+                (st.session_state.hospital_data['doctors']['location'] == pharmacy_location) &
+                (st.session_state.hospital_data['doctors']['hospital'] == selected_hospital)
+            ] if selected_hospital else pd.DataFrame()
             
             # Doctor/Prescription source
-            prescribing_doctor = st.text_input("Prescribing Doctor", placeholder="Dr. Name (Optional)")
+            if not available_doctors.empty:
+                doctor_options = ["Select Doctor (Optional)"] + [f"Dr. {doctor['name']}" for _, doctor in available_doctors.iterrows()]
+                selected_prescribing_doctor = st.selectbox("Prescribing Doctor", doctor_options, key="pharmacy_doctor_select")
+                prescribing_doctor = selected_prescribing_doctor if selected_prescribing_doctor != "Select Doctor (Optional)" else ""
+            else:
+                prescribing_doctor = st.text_input("Prescribing Doctor", placeholder="Dr. Name (Optional)", key="pharmacy_doctor_text")
         
         # Prescription details based on method
         if prescription_method == "📝 Text Input":
@@ -1020,7 +1054,8 @@ elif service_type == "💊 Pharmacy Service":
             selected_medicines = st.multiselect(
                 "Select Medicines *",
                 options=list(available_medicines.keys()),
-                help="Select the medicines prescribed by your doctor"
+                help="Select the medicines prescribed by your doctor",
+                key="pharmacy_selected_medicines"
             )
             
             # Dosage and instructions for selected medicines
@@ -1052,16 +1087,23 @@ elif service_type == "💊 Pharmacy Service":
         urgency_level = st.selectbox(
             "Urgency Level",
             ["Normal", "Urgent", "Emergency"],
-            help="Select urgency level for medicine collection"
+            help="Select urgency level for medicine collection",
+            key="pharmacy_urgency_level"
         )
         
         special_instructions = st.text_area(
             "Special Instructions (Optional)",
-            placeholder="Any special handling requirements or additional notes"
+            placeholder="Any special handling requirements or additional notes",
+            key="pharmacy_special_instructions"
         )
         
         # Submit button
         submitted = st.form_submit_button("🎫 Generate Pharmacy Token")
+        
+        # Validation before submission
+        if submitted and not selected_hospital:
+            st.error("❌ Please select a hospital before generating token")
+            submitted = False
         
         if submitted:
             # Validation
@@ -1184,6 +1226,34 @@ elif service_type == "🧪 Lab Tests":
     st.markdown("### 🧪 Government Hospital Laboratory Services")
     st.markdown('<div class="free-service">All laboratory tests are FREE in government hospitals</div>', unsafe_allow_html=True)
     
+    # Location and Hospital selection outside form for dynamic updates
+    st.markdown("#### Hospital Selection")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        lab_location = st.selectbox(
+            "Hospital Location *", 
+            GovernmentHospitalDataGenerator.LOCATIONS, 
+            key="lab_location_select_main"
+        )
+    
+    with col2:
+        # Get hospitals for selected location
+        hospitals_in_location = st.session_state.hospital_data['hospitals'][
+            st.session_state.hospital_data['hospitals']['location'] == lab_location
+        ]
+        hospital_options = [row['name'] for _, row in hospitals_in_location.iterrows()]
+        
+        if hospital_options:
+            selected_hospital = st.selectbox(
+                "Select Hospital *", 
+                hospital_options, 
+                key="lab_hospital_select_main"
+            )
+        else:
+            st.error(f"No hospitals found in {lab_location}")
+            selected_hospital = None
+    
     # Lab test booking form
     with st.form("lab_test_booking_form"):
         st.markdown("#### Patient Information")
@@ -1215,15 +1285,9 @@ elif service_type == "🧪 Lab Tests":
         col1, col2 = st.columns(2)
         
         with col1:
-            # Location selection
-            lab_location = st.selectbox("Hospital Location *", GovernmentHospitalDataGenerator.LOCATIONS)
-            
-            # Get hospitals for selected location
-            hospitals_in_location = st.session_state.hospital_data['hospitals'][
-                st.session_state.hospital_data['hospitals']['location'] == lab_location
-            ]
-            hospital_options = {row['name']: row['name'] for _, row in hospitals_in_location.iterrows()}
-            selected_hospital = st.selectbox("Select Hospital *", list(hospital_options.keys()))
+            # Display selected location and hospital (read-only in form)
+            st.info(f"**Selected Location:** {lab_location}")
+            st.info(f"**Selected Hospital:** {selected_hospital if selected_hospital else 'None selected'}")
             
             # Test category selection
             test_categories = [
@@ -1236,7 +1300,7 @@ elif service_type == "🧪 Lab Tests":
                 "💉 Immunology",
                 "🔬 Pathology"
             ]
-            test_category = st.selectbox("Test Category *", test_categories)
+            test_category = st.selectbox("Test Category *", test_categories, key="lab_test_category")
         
         with col2:
             # Common lab tests based on category
@@ -1303,22 +1367,37 @@ elif service_type == "🧪 Lab Tests":
             selected_tests = st.multiselect(
                 "Select Lab Tests *",
                 options=lab_tests.get(test_category, []),
-                help="Select one or more tests as prescribed by your doctor"
+                help="Select one or more tests as prescribed by your doctor",
+                key="lab_selected_tests"
             )
             
             # Prescription requirement
             has_prescription = st.radio(
                 "Do you have a doctor's prescription? *",
                 ["Yes - I have a prescription", "No - Walk-in request"],
-                help="Some tests require a doctor's prescription"
+                help="Some tests require a doctor's prescription",
+                key="lab_has_prescription"
             )
             
             if has_prescription == "Yes - I have a prescription":
-                prescribing_doctor = st.text_input("Prescribing Doctor *", placeholder="Dr. Name")
+                # Get doctors for selected hospital and location (use values from outside form)
+                available_doctors = st.session_state.hospital_data['doctors'][
+                    (st.session_state.hospital_data['doctors']['location'] == lab_location) &
+                    (st.session_state.hospital_data['doctors']['hospital'] == selected_hospital)
+                ] if selected_hospital else pd.DataFrame()
+                
+                if not available_doctors.empty:
+                    doctor_options = ["Select Prescribing Doctor *"] + [f"Dr. {doctor['name']} ({doctor['department']})" for _, doctor in available_doctors.iterrows()]
+                    selected_prescribing_doctor = st.selectbox("Prescribing Doctor *", doctor_options, key="lab_doctor_select")
+                    prescribing_doctor = selected_prescribing_doctor if selected_prescribing_doctor != "Select Prescribing Doctor *" else ""
+                else:
+                    prescribing_doctor = st.text_input("Prescribing Doctor *", placeholder="Dr. Name", key="lab_doctor_text")
+                
                 prescription_date = st.date_input(
                     "Prescription Date *",
                     value=datetime.now().date(),
-                    max_value=datetime.now().date()
+                    max_value=datetime.now().date(),
+                    key="lab_prescription_date"
                 )
             else:
                 prescribing_doctor = "Walk-in Request"
@@ -1348,7 +1427,7 @@ elif service_type == "🧪 Lab Tests":
                 "🌇 Afternoon (2:00 PM - 4:00 PM)",
                 "🌆 Late Afternoon (4:00 PM - 6:00 PM)"
             ]
-            preferred_time = st.selectbox("Preferred Time Slot *", time_slots)
+            preferred_time = st.selectbox("Preferred Time Slot *", time_slots, key="lab_time_slot")
         
         with col2:
             # Fasting requirement info
@@ -1362,7 +1441,8 @@ elif service_type == "🧪 Lab Tests":
             urgency_level = st.selectbox(
                 "Urgency Level",
                 ["Routine", "Urgent", "Emergency"],
-                help="Emergency tests may be processed immediately"
+                help="Emergency tests may be processed immediately",
+                key="lab_urgency_level"
             )
             
             # Patient preparation instructions
@@ -1381,6 +1461,11 @@ elif service_type == "🧪 Lab Tests":
         # Submit button
         submitted = st.form_submit_button("🧪 Book Free Lab Test")
         
+        # Validation before submission
+        if submitted and not selected_hospital:
+            st.error("❌ Please select a hospital before booking")
+            submitted = False
+        
         if submitted:
             # Comprehensive validation
             lab_booking_validation_errors = []
@@ -1393,8 +1478,8 @@ elif service_type == "🧪 Lab Tests":
                 lab_booking_validation_errors.append("Phone Number is required")
             if not selected_tests:
                 lab_booking_validation_errors.append("Please select at least one lab test")
-            if has_prescription == "Yes - I have a prescription" and not prescribing_doctor.strip():
-                lab_booking_validation_errors.append("Prescribing Doctor name is required")
+            if has_prescription == "Yes - I have a prescription" and (not prescribing_doctor.strip() or prescribing_doctor == "Select Prescribing Doctor *"):
+                lab_booking_validation_errors.append("Prescribing Doctor selection is required")
             
             if lab_booking_validation_errors or lab_validation_errors:
                 for error in lab_booking_validation_errors:
